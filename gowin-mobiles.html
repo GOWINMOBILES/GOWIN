@@ -101,6 +101,8 @@ const LQ=['Liquid damage (water marks)','Liquid indicator red','Switch on aagala
 const ACC=['SIM','Memory card','Battery','Cover','Charger'];
 const J=id=>jobs.find(x=>x.id==id);
 const wdy=j=>j.wdays!=null?j.wdays:(j.warr?(set.wd||90):0);
+const spareList=j=>Array.isArray(j.spares)?j.spares.filter(x=>String(x.name||'').trim()):((j.part&&String(j.part).trim())?[{name:j.part,days:wdy(j)}]:[]);
+const spareCostTotal=j=>Array.isArray(j.spareCosts)?j.spareCosts.reduce((t,x)=>t+N(x.cost),0):N(j.spare);
 const accT=j=>(j.acc||[]).reduce((s,x)=>s+N(x.p),0),tmpT=j=>j.tmp=='paid'?N(j.tmpP):0;
 const grand=j=>N(j.total)+tmpT(j)+accT(j),bal=j=>grand(j)-N(j.disc)-N(j.cash)-N(j.upi);
 const wEnd=j=>{const e=new Date(j.outAt||Date.now());e.setDate(e.getDate()+wdy(j));return fd(e)};
@@ -166,7 +168,7 @@ function monthXl(){const n=new Date(),s=+new Date(n.getFullYear(),n.getMonth(),1
 function report(a){const[s,e]=repRange(),P=window.repP||'today',inr=t=>t>=s&&t<e;
 const rec=jobs.filter(j=>inr(+new Date(j.date))),del=jobs.filter(j=>j.status=='Delivered'&&inr(j.outAt||+new Date(j.date)));
 const cs=new Set([...del,...rec.filter(j=>j.status!='Delivered')]);let cash=0,upi=0;cs.forEach(j=>{cash+=N(j.cash);upi+=N(j.upi)});
-const profit=del.reduce((t,j)=>t+grand(j)-N(j.disc)-N(j.spare),0),tot=(cash+upi)||1;
+const profit=del.reduce((t,j)=>t+grand(j)-N(j.disc)-spareCostTotal(j),0),tot=(cash+upi)||1;
 const dues=jobs.filter(j=>(j.status=='Ready'||j.status=='Delivered')&&bal(j)>0),dsum=dues.reduce((t,j)=>t+bal(j),0);
 const box=(v,l,c)=>`<div style="background:var(--card);border:1px solid var(--bd);border-radius:4px;padding:10px 12px"><b style="display:block;font-size:20px;${c?'color:'+c:''}">${v}</b><span style="font-size:10.5px;letter-spacing:.8px;color:var(--mu)">${l}</span></div>`;
 a.innerHTML=`<div class="tabs">${[['today','Today'],['month','This month'],['date','Pick date']].map(x=>`<button class="${P==x[0]?'on':''}" onclick="repSet('${x[0]}')">${x[1]}</button>`).join('')}</div>
@@ -174,7 +176,7 @@ ${P=='date'?`<input type="date" value="${localDateInput(window.repD||Date.now())
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px">${box(rec.length,'JOBS RECEIVED')}${box(del.length,'DELIVERED')}${box('₹'+(cash+upi),'COLLECTED','var(--ok)')}${box('₹'+profit,'PROFIT','var(--ok)')}</div>
 <div class="card"><span class="cap">CASH VS UPI</span><div style="display:flex;height:6px;border-radius:3px;overflow:hidden;margin:8px 0"><div style="flex:${cash};background:var(--pr)"></div><div style="flex:${upi};background:var(--cy)"></div>${cash+upi?'':'<div style="flex:1;background:var(--bd2)"></div>'}</div><div class="tr"><span class="sm">Cash ₹${cash}</span><span class="sm">UPI ₹${upi}</span></div></div>
 <div class="card"><div class="tr"><span class="cap">PENDING DUES</span><b style="color:var(--pr)">₹${dsum}</b></div>${dues.map(j=>`<div class="tr" style="margin-top:8px"><span>${j.code} ${esc(j.name)}</span><span style="display:flex;gap:8px;align-items:center"><b style="color:var(--pr)">₹${bal(j)}</b><button class="w" style="width:auto;margin:0;padding:6px 10px" onclick="dueMsg(${j.id})">WA</button></span></div>`).join('')||'<p class="sm" style="margin:8px 0 0">Baaki illa.</p>'}</div>
-<button class="g" onclick="monthXl()">Download this month Excel</button><p class="sm">Payment: delivery date-la count aagum. Open job-la advance, receive date-la count aagum. Profit = Delivered jobs (total − discount − spare).</p>`}
+<button class="g" onclick="monthXl()">Download this month Excel</button><p class="sm">Payment: delivery date-la count aagum. Open job-la advance, receive date-la count aagum. Profit = Delivered jobs (total − discount − spare purchase cost).</p>`}
 function pickTemp(model){window.tempQ=model;go('temp')}
 
 function heroH(){const c=s=>jobs.filter(j=>j.status==s).length;
@@ -236,16 +238,19 @@ ${j.status=='Delivered'?`<div class="card"><label>Delivery date</label><input ty
 
 ${(()=>{const rd=repDone(j),e=!rd||ed['rep'+j.id],B=rd?'<span class="bdg ok">✔ COMPLETE</span>':'<span class="bdg">PENDING</span>';
 const head=`<div class="sec"><span class="rom">02</span><b class="st" style="margin:0">REPAIRING</b>${B}${rd&&!e?`<button class="g" style="width:auto;margin:0 0 0 8px;padding:6px 12px" onclick="editStage('rep',${j.id})">✏️ Edit</button>`:''}</div>`;
-if(!e)return `<div class="card">${head}<div class="kvr"><span>Work done</span><b>${esc(j.work||'-')}</b></div><div class="kvr"><span>Spare / part</span><b>${esc(j.part||'-')}</b></div><div class="kvr"><span>Warranty</span><b style="color:var(--ok)">${wdy(j)?wdy(j)+' days':'No warranty'}</b></div></div>`;
-return `<div class="card">${head}<label>Work done (DESCRIPTION)</label><textarea id="rp_work" rows="2" placeholder="Repair process / work done...">${esc(j.work||'')}</textarea><label>Spare / Part changed</label><input id="rp_part" value="${esc(j.part||'')}" placeholder="Display / Battery..."><label>Spare warranty</label><select id="rp_w">${[[0,'No warranty'],[90,'90 days'],[180,'180 days']].map(o=>`<option value="${o[0]}" ${wdy(j)==o[0]?'selected':''}>${o[1]}</option>`).join('')}</select>
+const parts=spareList(j);
+if(!e)return `<div class="card">${head}<div class="kvr"><span>Work done</span><b>${esc(j.work||'-')}</b></div>${parts.map(x=>`<div class="kvr"><span>${esc(x.name)}</span><b style="color:var(--ok)">${N(x.days)?N(x.days)+' days warranty':'No warranty'}</b></div>`).join('')||'<div class="kvr"><span>Spare / part</span><b>-</b></div>'}</div>`;
+const draft=j.sparesDraft||parts;
+return `<div class="card">${head}<label>Work done (DESCRIPTION)</label><textarea id="rp_work" rows="2" placeholder="Repair process / work done...">${esc(j.work||'')}</textarea><div class="tr" style="align-items:center;margin:10px 0 5px"><b>Spare parts used</b><button class="g" style="width:auto;margin:0;padding:6px 10px" onclick="addRepairSpare(${j.id})">＋ Add Spare</button></div><div id="rp_spares">${draft.map((x,i)=>`<div class="card" style="padding:9px;margin:7px 0;border-color:var(--bd2)"><div class="row" style="align-items:center"><div style="flex:1"><label>Spare / Part ${i+1}</label><input id="rp_spare_name_${i}" value="${esc(x.name||'')}" placeholder="Display / Battery / Charging flex..."></div><button class="r" type="button" style="flex:0 0 42px;width:42px;padding:8px" onclick="removeRepairSpare(${j.id},${i})">✕</button></div><label>Warranty</label><select id="rp_spare_days_${i}">${[[0,'No warranty'],[90,'90 days'],[180,'180 days']].map(o=>`<option value="${o[0]}" ${N(x.days)==o[0]?'selected':''}>${o[1]}</option>`).join('')}</select></div>`).join('')}</div>
 ${rd?`<div class="row"><button onclick="saveRep(${j.id},false)">💾 Save changes</button><button class="g" onclick="cancelStage('rep',${j.id})">Cancel</button></div>`:`<div class="row"><button class="w" onclick="saveRep(${j.id},true)">✔ Complete repair</button><button class="g" onclick="saveRep(${j.id},false)">Save draft</button></div><div class="sm">Complete pannina status READY-ku maarum, Billing open aagum.</div>`}</div>`})()}
 
 ${(()=>{const rd=repDone(j),bd=billDone(j),e=rd&&(!bd||ed['bill'+j.id]),B=bd?'<span class="bdg ok">✔ COMPLETE</span>':'<span class="bdg">'+(rd?'PENDING':'LOCKED')+'</span>';
 const head=`<div class="sec"><span class="rom">03</span><b class="st" style="margin:0">BILLING</b>${B}${bd&&!e?`<button class="g" style="width:auto;margin:0 0 0 8px;padding:6px 12px" onclick="editStage('bill',${j.id})">✏️ Edit</button>`:''}</div>`;
 if(!rd)return `<div class="card lock">${head}<div class="sm">Repairing complete pannina piragu Billing open aagum.</div></div>`;
-const spare=`<label style="margin-top:8px">🔒 Spare purchase cost ₹ (internal only — customer PDF-la varaathu; use pannala na 0 enter pannunga)</label><div class="row" style="align-items:center"><input id="spare_${j.id}" type="text" inputmode="numeric" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" ${e?'':'readonly'} value="${j.spareEntered?N(j.spare):''}" placeholder="Enter cost or 0" oninput="this.value=this.value.replace(/\\D/g,'');J(${j.id}).spareEntered=this.value.trim()!==''" style="margin:3px 0 8px;-webkit-text-security:disc"><button class="g" type="button" title="Press and hold to view spare price" style="flex:0 0 52px;width:52px;padding:10px;user-select:none;-webkit-user-select:none;touch-action:none" onmousedown="showSpare(${j.id})" onmouseup="hideSpare(${j.id})" onmouseleave="hideSpare(${j.id})" ontouchstart="showSpare(${j.id});event.preventDefault()" ontouchend="hideSpare(${j.id})" ontouchcancel="hideSpare(${j.id})">👁️</button></div>`;
+const costParts=spareList(j);
+const spare=`<label style="margin-top:8px">🔒 Spare purchase cost ₹ (internal only — customer PDF-la varaathu)</label>${costParts.length?costParts.map((x,i)=>`<div class="row" style="align-items:center"><div style="flex:1"><label>${esc(x.name)}</label><input id="spare_cost_${j.id}_${i}" type="text" inputmode="numeric" autocomplete="off" ${e?'':'readonly'} value="${j.spareCosts?.find(c=>c.name===x.name)?.cost!=null?N(j.spareCosts.find(c=>c.name===x.name).cost):(!Array.isArray(j.spareCosts)&&i===0&&N(j.spare)?N(j.spare):'')}" placeholder="Purchase cost ₹" oninput="this.value=this.value.replace(/\\D/g,'')" style="margin:3px 0 8px;-webkit-text-security:disc"></div><button class="g" type="button" title="Press and hold to view spare price" style="flex:0 0 48px;width:48px;padding:10px;user-select:none;-webkit-user-select:none;touch-action:none" onmousedown="showSpare(${j.id},${i})" onmouseup="hideSpare(${j.id},${i})" onmouseleave="hideSpare(${j.id},${i})" ontouchstart="showSpare(${j.id},${i});event.preventDefault()" ontouchend="hideSpare(${j.id},${i})" ontouchcancel="hideSpare(${j.id},${i})">👁️</button></div>`).join(''):`<div class="sm">Repairing-la spare add pannala. Spare cost ₹0.</div>`}`;
 const tot=`<div class="tot big"><span class="cap">Total</span><b>₹${grand(j)-N(j.disc)}</b></div><div class="tot"><span class="sm">Balance due</span><b style="color:${bal(j)>0?'var(--pr)':'var(--ok)'}">₹${bal(j)}</b></div>`;
-if(!e)return `<div class="card">${head}${j.estimate?`<div class="kvr"><span>Initial estimate</span><b>₹${N(j.estimate)}</b></div>`:''}<div class="kvr"><span>Final service / repair cost</span><b>₹${N(j.total)}</b></div>${j.tmp?`<div class="kvr"><span>Temper${N(j.tmpQ)>1?' x'+N(j.tmpQ):''}</span><b>${j.tmp=='free'?'FREE':'₹'+tmpT(j)}</b></div>`:''}${(j.acc||[]).map(x=>`<div class="kvr"><span>${esc(x.n)}</span><b>₹${N(x.p)}</b></div>`).join('')}${N(j.disc)?`<div class="kvr"><span>Discount</span><b>− ₹${N(j.disc)}</b></div>`:''}<div class="kvr"><span>Cash / UPI</span><b>₹${N(j.cash)} / ₹${N(j.upi)}</b></div>${tot}${spare}</div>`;
+if(!e)return `<div class="card">${head}${j.estimate?`<div class="kvr"><span>Initial estimate</span><b>₹${N(j.estimate)}</b></div>`:''}<div class="kvr"><span>Final service / repair cost</span><b>₹${N(j.total)}</b></div>${j.tmp?`<div class="kvr"><span>Temper${N(j.tmpQ)>1?' x'+N(j.tmpQ):''}</span><b>${j.tmp=='free'?'FREE':'₹'+tmpT(j)}</b></div>`:''}${(j.acc||[]).map(x=>`<div class="kvr"><span>${esc(x.n)}</span><b>₹${N(x.p)}</b></div>`).join('')}${N(j.disc)?`<div class="kvr"><span>Discount</span><b>− ₹${N(j.disc)}</b></div>`:''}<div class="kvr"><span>Cash / UPI</span><b>₹${N(j.cash)} / ₹${N(j.upi)}</b></div>${tot}${spare}<div class="kvr"><span>Internal spare purchase total</span><b>₹${spareCostTotal(j)}</b></div></div>`;
 return `<div class="card">${head}${j.estimate?`<div class="kvr"><span>Initial estimate</span><b>₹${N(j.estimate)}</b></div><p class="sm">Additional repair work / parts cost ellam serthu final service cost enter pannunga.</p>`:''}<div class="row"><div><label>Final service cost ₹</label><input id="b_total" type="number" min="0" value="${N(j.total)}"></div><div><label>Discount ₹</label><input id="b_disc" type="number" value="${N(j.disc)}"></div></div><label>🛡️ Temper</label><select id="b_tmp" onchange="billSnap(J(${j.id}));upd(${j.id},'tmp',this.value)"><option value="" ${!j.tmp?'selected':''}>No Temper</option><option value="free" ${j.tmp=='free'?'selected':''}>Free Temper</option><option value="paid" ${j.tmp=='paid'?'selected':''}>Paid Temper</option></select>${j.tmp?`<div class="row"><div><label>Temper qty</label><input id="b_tq" type="number" min="1" value="${j.tmpQ||1}"></div>${j.tmp=='paid'?`<div><label>Temper price ₹</label><input id="b_tp" type="number" value="${N(j.tmpP)}"></div>`:''}</div>`:''}
 <label>🛍️ Accessories / Extra items</label>${(j.acc||[]).map((x,i)=>`<div class="row" style="align-items:center"><span>${esc(x.n)} – ₹${N(x.p)}</span><button class="g" style="flex:0 0 60px" onclick="delAcc(${j.id},${i})">✕</button></div>`).join('')}
 <div class="row"><input id="an" placeholder="Item (charger, cable, case...)"/><input id="ap" type="number" placeholder="₹ price"></div><button class="g" onclick="addAcc(${j.id})">➕ Add accessory</button>
@@ -258,17 +263,20 @@ ${j.status=='Giveup'?`<div class="card"><b class="st" style="color:var(--er)">GI
 let ed={};
 const repDone=j=>j.repDone!=null?j.repDone:(j.status=='Ready'||j.status=='Delivered');
 const billDone=j=>j.billDone!=null?j.billDone:j.status=='Delivered';
-function repSnap(j){const g=x=>document.getElementById(x);if(!g('rp_work'))return;j.work=U(g('rp_work').value.trim());j.part=U(g('rp_part').value.trim());j.wdays=+g('rp_w').value||0}
-function billSnap(j){const g=x=>document.getElementById(x);if(!g('b_total'))return;j.total=N(g('b_total').value);j.disc=N(g('b_disc').value);j.cash=N(g('b_cash').value);j.upi=N(g('b_upi').value);
- if(g('b_tmp'))j.tmp=g('b_tmp').value;if(g('b_tq'))j.tmpQ=+g('b_tq').value||1;if(g('b_tp'))j.tmpP=N(g('b_tp').value);const sp=g('spare_'+j.id);if(sp&&!sp.readOnly){j.spareEntered=sp.value.trim()!=='';if(j.spareEntered)j.spare=+sp.value.replace(/\D/g,'')||0}}
+function repSnap(j){const g=x=>document.getElementById(x);if(!g('rp_work'))return;j.work=U(g('rp_work').value.trim());const a=[];let i=0;while(g('rp_spare_name_'+i)){const name=g('rp_spare_name_'+i).value.trim(),days=+g('rp_spare_days_'+i).value||0;if(name)a.push({name:U(name),days});i++}j.sparesDraft=a}
+function billSnap(j){const g=x=>document.getElementById(x);if(g('b_total')){j.total=N(g('b_total').value);j.disc=N(g('b_disc').value);j.cash=N(g('b_cash').value);j.upi=N(g('b_upi').value);}
+ if(g('b_tmp'))j.tmp=g('b_tmp').value;if(g('b_tq'))j.tmpQ=+g('b_tq').value||1;if(g('b_tp'))j.tmpP=N(g('b_tp').value);const a=spareList(j);if(a.length){j.spareCosts=a.map((x,i)=>{const el=g('spare_cost_'+j.id+'_'+i);return{name:x.name,cost:el?N(el.value):N(j.spareCosts?.find(c=>c.name===x.name)?.cost??(!Array.isArray(j.spareCosts)&&i===0?j.spare:0))}});j.spare=j.spareCosts.reduce((t,x)=>t+N(x.cost),0)}else{j.spareCosts=[];j.spare=0}j.spareEntered=true}
+function addRepairSpare(id){const j=J(id);repSnap(j);j.sparesDraft=[...(j.sparesDraft||[]),{name:'',days:0}];det($('#app'))}
+function removeRepairSpare(id,i){const j=J(id);repSnap(j);j.sparesDraft=(j.sparesDraft||[]).filter((_,k)=>k!==i);det($('#app'))}
+
 function editStage(k,id){ed[k+id]=1;det($('#app'))}
 function cancelStage(k,id){delete ed[k+id];det($('#app'))}
-function saveRep(id,fin){const j=J(id);repSnap(j);
+function saveRep(id,fin){const j=J(id);repSnap(j);j.spares=(j.sparesDraft||spareList(j)).filter(x=>x.name);delete j.sparesDraft;j.part=j.spares.map(x=>x.name).join(', ');j.wdays=j.spares[0]?.days||0;
  if(fin){if(!j.work)return alert('Work done (description) enter pannunga');j.repDone=true;j.repAt=Date.now();if(j.status=='Received'||j.status=='Progress'){j.status='Ready';j.readyAt=Date.now()}}
  else if(j.status=='Received')j.status='Progress';
  delete ed['rep'+id];put(j)}
 function saveBill(id,fin){const j=J(id);billSnap(j);
- if(fin){if(!repDone(j))return alert('Mudhalil Repairing complete pannunga');if(!j.spareEntered)return alert('Spare purchase cost enter pannunga. Spare use pannala na 0 enter pannunga.');if(N(j.disc)<0||N(j.disc)>grand(j))return alert('Discount total cost-ai vida adhigama irukka koodathu.');if(grand(j)-N(j.disc)<=0&&!confirm('Total ₹0. Appadiye complete pannalaamaa?'))return;
+ if(fin){if(!repDone(j))return alert('Mudhalil Repairing complete pannunga');if(N(j.disc)<0||N(j.disc)>grand(j))return alert('Discount total cost-ai vida adhigama irukka koodathu.');if(grand(j)-N(j.disc)<=0&&!confirm('Total ₹0. Appadiye complete pannalaamaa?'))return;
   const b=bal(j);if(b>0&&!confirm('Balance ₹'+b+' innum baaki irukku. Appadiye Delivered-a complete pannalaamaa?'))return;
   j.billDone=true;j.billAt=Date.now();j.status='Delivered';if(!j.outAt)j.outAt=Date.now()}
  delete ed['bill'+id];put(j)}
@@ -291,8 +299,8 @@ function saveReceiving(id){
  j.dead=!!document.getElementById('r_dead')?.checked;
  put(j); alert('Receiving details updated ✅');
 }
-function showSpare(id){const i=$('#spare_'+id);if(i)i.style.webkitTextSecurity='none';}
-function hideSpare(id){const i=$('#spare_'+id);if(i)i.style.webkitTextSecurity='disc';}
+function showSpare(id,n){const i=$('#spare_cost_'+id+'_'+n);if(i)i.style.webkitTextSecurity='none';}
+function hideSpare(id,n){const i=$('#spare_cost_'+id+'_'+n);if(i)i.style.webkitTextSecurity='disc';}
 function upd(id,k,v){const j=J(id);j[k]=v;put(j)}
 function localDateInput(v){const d=new Date(v||Date.now());return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
 function outDateInput(j){return localDateInput(j.outAt||Date.now())}
@@ -349,14 +357,13 @@ async function pdf(id){
  label('TOTAL AMOUNT',ML+5,y+8);d.setFont('helvetica','bold');d.setFontSize(16);d.setTextColor(...BLUE);d.text(money(total),MR-5,y+10,{align:'right'});
  label('PAID',ML+5,y+18);d.setFont('helvetica','normal');d.setFontSize(9);d.setTextColor(...DARK);d.text(money(paid),55,y+18);
  label('BALANCE DUE',112,y+18);d.setFont('helvetica','bold');d.text(money(balance),MR-5,y+18,{align:'right'});y+=31;
- // Warranty block
- const days=wdy(j);
- box(ML,y,MR-ML,days?25:19,days?[235,245,252]:[248,241,241],days?[185,215,235]:[230,205,205]);
- label('WARRANTY STATUS',ML+5,y+7);
- d.setFont('helvetica','bold');d.setFontSize(11);d.setTextColor(...(days?BLUE:[150,55,55]));
- d.text(days?`${days} DAYS WARRANTY`:'WITHOUT WARRANTY',ML+5,y+15);
- if(days){d.setFont('helvetica','normal');d.setFontSize(9);d.setTextColor(...DARK);d.text(`Covered part: ${txt(j.part||'Replaced part')}   |   Valid till: ${wEnd(j)}`,ML+5,y+21);}
- y+=days?32:26;
+ // Warranty block — each replaced spare has its own warranty
+ const warrantyParts=spareList(j),wRows=warrantyParts.length?warrantyParts:[{name:'Service / repair',days:0}];
+ const rowH=5.5,wh=9+wRows.length*rowH;
+ box(ML,y,MR-ML,wh,[235,245,252],[185,215,235]);
+ label('WARRANTY STATUS',ML+5,y+6);
+ wRows.forEach((x,i)=>{const yy=y+11+i*rowH;d.setFont('helvetica','bold');d.setFontSize(7.5);d.setTextColor(...(N(x.days)?BLUE:[150,55,55]));d.text(`${txt(x.name)} — ${N(x.days)?N(x.days)+' DAYS WARRANTY':'WITHOUT WARRANTY'}`,ML+5,yy);if(N(x.days)){d.setFont('helvetica','normal');d.setFontSize(7);d.setTextColor(...DARK);const end=new Date(j.outAt||Date.now());end.setDate(end.getDate()+N(x.days));d.text(`Valid till: ${fd(end)}`,MR-5,yy,{align:'right'});}});
+ y+=wh+5;
  // Footer terms
  label('IMPORTANT TERMS',ML,y);y+=6;
  y=wrap('Warranty, if provided, applies only to the part(s) mentioned above. It does not cover physical or liquid damage, accidental damage, corrosion, burn marks, tampering, or unrelated faults after delivery.',ML,y,MR-ML,8,false,GREY)+3;
