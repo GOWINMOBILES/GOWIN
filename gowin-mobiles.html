@@ -264,9 +264,9 @@ const costParts=spareList(j);
 const spare=`<label style="margin-top:8px">🔒 Spare purchase cost ₹ (internal only — customer PDF-la varaathu)</label>${costParts.length?costParts.map((x,i)=>`<div class="row" style="align-items:center"><div style="flex:1"><label>${esc(x.name)} — Purchase cost (internal) ₹</label><input id="spare_cost_${j.id}_${i}" type="text" inputmode="numeric" autocomplete="off" ${e?'':'readonly'} value="${j.spareCosts?.find(c=>c.name===x.name)?.cost!=null?N(j.spareCosts.find(c=>c.name===x.name).cost):(!Array.isArray(j.spareCosts)&&i===0&&N(j.spare)?N(j.spare):'')}" placeholder="Purchase cost ₹" oninput="this.value=this.value.replace(/\\D/g,'')" style="margin:3px 0 8px;-webkit-text-security:disc"></div><button class="g" type="button" title="Press and hold to view spare price" style="flex:0 0 48px;width:48px;padding:10px;user-select:none;-webkit-user-select:none;touch-action:none" onmousedown="showSpare(${j.id},${i})" onmouseup="hideSpare(${j.id},${i})" onmouseleave="hideSpare(${j.id},${i})" ontouchstart="showSpare(${j.id},${i});event.preventDefault()" ontouchend="hideSpare(${j.id},${i})" ontouchcancel="hideSpare(${j.id},${i})">👁️</button></div>`).join(''):`<div class="sm">Repairing-la spare add pannala. Spare cost ₹0.</div>`}`;
 const tot=`<div class="tot big"><span class="cap">Total</span><b>₹${grand(j)-N(j.disc)}</b></div><div class="tot"><span class="sm">Balance due</span><b style="color:${bal(j)>0?'var(--pr)':'var(--ok)'}">₹${bal(j)}</b></div>`;
 if(!e)return `<div class="card">${head}${j.estimate?`<div class="kvr"><span>Initial estimate</span><b>₹${N(j.estimate)}</b></div>`:''}${j.tmp?`<div class="kvr"><span>Temper${N(j.tmpQ)>1?' x'+N(j.tmpQ):''}</span><b>${j.tmp=='free'?'FREE':'₹'+tmpT(j)}</b></div>`:''}${(j.acc||[]).map(x=>`<div class="kvr"><span>${esc(x.n)}</span><b>₹${N(x.p)}</b></div>`).join('')}${N(j.disc)?`<div class="kvr"><span>Discount</span><b>− ₹${N(j.disc)}</b></div>`:''}<div class="kvr"><span>Cash / UPI</span><b>₹${N(j.cash)} / ₹${N(j.upi)}</b></div>${tot}${spare}<div class="kvr"><span>Internal spare purchase total</span><b>₹${spareCostTotal(j)}</b></div></div>`;
-return `<div class="card">${head}${j.estimate?`<div class="kvr"><span>Initial estimate</span><b>₹${N(j.estimate)}</b></div>`:''}<div class="row"><div><label>Discount ₹</label><input id="b_disc" type="number" value="${N(j.disc)}"></div></div><label>🛡️ Temper</label><select id="b_tmp" onchange="billSnap(J(${j.id}));upd(${j.id},'tmp',this.value)"><option value="" ${!j.tmp?'selected':''}>No Temper</option><option value="free" ${j.tmp=='free'?'selected':''}>Free Temper</option><option value="paid" ${j.tmp=='paid'?'selected':''}>Paid Temper</option></select>${j.tmp?`<div class="row"><div><label>Temper qty</label><input id="b_tq" type="number" min="1" value="${j.tmpQ||1}"></div>${j.tmp=='paid'?`<div><label>Temper price ₹</label><input id="b_tp" type="number" value="${N(j.tmpP)}"></div>`:''}</div>`:''}
-<label>🛍️ Accessories / Extra items</label>${(j.acc||[]).map((x,i)=>`<div class="row" style="align-items:center"><span>${esc(x.n)} – ₹${N(x.p)}</span><button class="g" style="flex:0 0 60px" onclick="delAcc(${j.id},${i})">✕</button></div>`).join('')}
-<div class="row"><input id="an" placeholder="Item (charger, cable, case...)"/><input id="ap" type="number" placeholder="₹ price"></div><button class="g" onclick="addAcc(${j.id})">➕ Add accessory</button>
+return `<div class="card">${head}<div class="row"><div><label>Initial estimate ₹</label><input id="b_estimate" type="number" min="0" inputmode="numeric" value="${N(j.estimate)}" placeholder="Initial estimate amount" onchange="saveEstimateDraft(${j.id},this.value)"></div><div><label>Discount ₹</label><input id="b_disc" type="number" value="${N(j.disc)}"></div></div><label>🛡️ Temper</label><select id="b_tmp" onchange="billSnap(J(${j.id}));upd(${j.id},'tmp',this.value)"><option value="" ${!j.tmp?'selected':''}>No Temper</option><option value="free" ${j.tmp=='free'?'selected':''}>Free Temper</option><option value="paid" ${j.tmp=='paid'?'selected':''}>Paid Temper</option></select>${j.tmp?`<div class="row"><div><label>Temper qty</label><input id="b_tq" type="number" min="1" value="${j.tmpQ||1}"></div>${j.tmp=='paid'?`<div><label>Temper price ₹</label><input id="b_tp" type="number" value="${N(j.tmpP)}"></div>`:''}</div>`:''}
+<label>🛍️ Accessories / Extra items</label>${(j.acc||[]).map((x,i)=>`<div class="card" style="padding:8px;margin:6px 0;border-color:var(--bd2)"><div class="row" style="align-items:center"><b style="flex:1">${esc(x.n)} – ₹${N(x.p)}</b><button class="g" style="flex:0 0 48px" onclick="delAcc(${j.id},${i})">✕</button></div><label>Accessory warranty</label><select onchange="setAccWarranty(${j.id},${i},this.value)">${[[0,'No warranty'],[30,'30 days'],[90,'90 days'],[120,'120 days'],[180,'180 days']].map(o=>`<option value="${o[0]}" ${N(x.days)==o[0]?'selected':''}>${o[1]}</option>`).join('')}</select></div>`).join('')}
+<div class="row"><input id="an" placeholder="Item (charger, cable, case...)"/><input id="ap" type="number" placeholder="₹ price"></div><label>Accessory warranty</label><select id="aw"><option value="0">No warranty</option><option value="30">30 days</option><option value="90">90 days</option><option value="120">120 days</option><option value="180">180 days</option></select><button class="g" onclick="addAcc(${j.id})">➕ Add accessory</button>
 <div class="row"><div><label>Cash received (incl. advance) ₹</label><input id="b_cash" type="number" min="0" value="${N(j.cash)}"></div><div><label>UPI received (incl. advance) ₹</label><input id="b_upi" type="number" min="0" value="${N(j.upi)}"></div></div>${tot}${spare}
 ${bd?`<div class="row"><button onclick="saveBill(${j.id},false)">💾 Save changes</button><button class="g" onclick="cancelStage('bill',${j.id})">Cancel</button></div>`:`<div class="row"><button class="w" onclick="saveBill(${j.id},true)">✔ Complete billing</button><button class="g" onclick="saveBill(${j.id},false)">Save draft</button></div><div class="sm">Complete pannina status DELIVERED aagum.</div>`}</div>`})()}
 
@@ -277,7 +277,8 @@ let ed={};
 const repDone=j=>j.repDone!=null?j.repDone:(j.status=='Ready'||j.status=='Delivered');
 const billDone=j=>j.billDone!=null?j.billDone:j.status=='Delivered';
 function repSnap(j){const g=x=>document.getElementById(x);if(!g('rp_work'))return;j.work=U(g('rp_work').value.trim());const a=[];let i=0;while(g('rp_spare_name_'+i)){const name=g('rp_spare_name_'+i).value.trim(),days=+g('rp_spare_days_'+i).value||0,old=spareList(j).find(x=>x.name===name)||{},billAmount=N(g('rp_spare_bill_'+i)?.value??old.billAmount);if(name)a.push({name:U(name),days,cost:N(old.cost),billAmount});i++}j.sparesDraft=a}
-function billSnap(j){const g=x=>document.getElementById(x);if(g('b_disc')){j.disc=N(g('b_disc').value);j.cash=N(g('b_cash').value);j.upi=N(g('b_upi').value);}
+async function saveEstimateDraft(id,value){const j=J(id);if(!j)return;j.estimate=N(value);try{if(j._row)await api(`${SH}${SID}/values/SERVICE!A${j._row}:S${j._row}?valueInputOption=RAW`,{method:'PUT',headers:JH,body:JSON.stringify({values:[rowv(j,j._row-1)]})});}catch(e){alert('Estimate save aagala: '+e.message)}}
+function billSnap(j){const g=x=>document.getElementById(x);if(g('b_estimate'))j.estimate=N(g('b_estimate').value);if(g('b_disc')){j.disc=N(g('b_disc').value);j.cash=N(g('b_cash').value);j.upi=N(g('b_upi').value);}
  if(g('b_tmp'))j.tmp=g('b_tmp').value;if(g('b_tq'))j.tmpQ=+g('b_tq').value||1;if(g('b_tp'))j.tmpP=N(g('b_tp').value);const a=spareList(j);if(a.length){j.spareCosts=a.map((x,i)=>({name:x.name,cost:N(g('spare_cost_'+j.id+'_'+i)?.value??x.cost)}));j.spareBills=a.map(x=>({name:x.name,amount:N(x.billAmount)}));j.spares=a.map((x,i)=>({...x,cost:j.spareCosts[i].cost,billAmount:j.spareBills[i].amount}));j.spare=j.spareCosts.reduce((t,x)=>t+N(x.cost),0)}else{j.spareCosts=[];j.spareBills=[];j.spare=0}j.spareEntered=true}
 function showRepairSpare(i){const e=document.getElementById('rp_spare_cost_'+i);if(e)e.style.webkitTextSecurity='none'}
 function hideRepairSpare(i){const e=document.getElementById('rp_spare_cost_'+i);if(e)e.style.webkitTextSecurity='disc'}
@@ -358,30 +359,27 @@ async function pdf(id){
  line(ML,y,MR,y);y+=9;
  // Charges table
  label('BILLING DETAILS',ML,y);y+=7;
- const row=(name,amount,em=false)=>{
-   d.setFont('helvetica',em?'bold':'normal');d.setFontSize(10);d.setTextColor(...DARK);
-   d.text(name,ML+3,y);d.text(amount,MR-3,y,{align:'right'});line(ML,y+3,MR,y+3,[225,230,235]);y+=9;
- };
- box(ML,y-5,MR-ML,10,BLUE);d.setFont('helvetica','bold');d.setFontSize(9);d.setTextColor(255,255,255);d.text('DESCRIPTION',ML+3,y+2);d.text('AMOUNT',MR-3,y+2,{align:'right'});y+=12;
- if(j.jobType=='SALE'){(j.saleItems||[]).forEach(x=>row(`${txt(x.name)} x ${N(x.qty)}`,money(N(x.qty)*N(x.price))))}else {spareList(j).forEach(x=>{if(N(x.billAmount))row(txt(x.name),money(x.billAmount))});}
- if(j.tmp)row('Tempered glass'+(N(j.tmpQ)>1?' x'+N(j.tmpQ):''),j.tmp=='free'?'FREE':money(tmpT(j)));
- (j.acc||[]).forEach(x=>row(txt(x.n),money(x.p)));
- if(N(j.disc))row('Discount','- '+money(j.disc));
+ const warrantyDate=days=>{if(!N(days))return '—';const end=new Date(j.outAt||Date.now());end.setDate(end.getDate()+N(days));return fd(end)};
+ const billRows=[];
+ if(j.jobType=='SALE'){(j.saleItems||[]).forEach(x=>billRows.push({name:`${txt(x.name)} x ${N(x.qty)}`,days:0,amount:money(N(x.qty)*N(x.price))}));}
+ else {spareList(j).forEach(x=>{if(N(x.billAmount))billRows.push({name:txt(x.name),days:N(x.days),amount:money(x.billAmount)});});}
+ if(j.tmp)billRows.push({name:'Tempered glass'+(N(j.tmpQ)>1?' x'+N(j.tmpQ):''),days:0,amount:j.tmp=='free'?'FREE':money(tmpT(j))});
+ (j.acc||[]).forEach(x=>billRows.push({name:txt(x.n),days:N(x.days),amount:money(x.p)}));
+ const colX=[ML+3,ML+88,ML+128,MR-3];
+ const drawBillHeader=()=>{box(ML,y-5,MR-ML,10,BLUE);d.setFont('helvetica','bold');d.setFontSize(8);d.setTextColor(255,255,255);d.text('DESCRIPTION',colX[0],y+2);d.text('WARRANTY',colX[1],y+2);d.text('VALID TILL',colX[2],y+2);d.text('AMOUNT',colX[3],y+2,{align:'right'});y+=10;};
+ drawBillHeader();
+ billRows.forEach(x=>{d.setFont('helvetica','normal');d.setFontSize(8.5);d.setTextColor(...DARK);d.text(txt(x.name).slice(0,34),colX[0],y);d.text(N(x.days)?N(x.days)+' Days':'No Warranty',colX[1],y);d.text(warrantyDate(x.days),colX[2],y);d.setFont('helvetica','bold');d.text(x.amount,colX[3],y,{align:'right'});line(ML,y+3,MR,y+3,[225,230,235]);y+=8;});
+ if(N(j.disc)){d.setFont('helvetica','normal');d.setFontSize(8.5);d.setTextColor(...DARK);d.text('Discount',colX[0],y);d.text('- '+money(j.disc),colX[3],y,{align:'right'});line(ML,y+3,MR,y+3,[225,230,235]);y+=8;}
  const total=grand(j)-N(j.disc),paid=N(j.cash)+N(j.upi),balance=bal(j);
  box(ML,y,MR-ML,23,LIGHT);
  label('TOTAL AMOUNT',ML+5,y+8);d.setFont('helvetica','bold');d.setFontSize(16);d.setTextColor(...BLUE);d.text(money(total),MR-5,y+10,{align:'right'});
  label('PAID',ML+5,y+18);d.setFont('helvetica','normal');d.setFontSize(9);d.setTextColor(...DARK);d.text(money(paid),55,y+18);
  label('BALANCE DUE',112,y+18);d.setFont('helvetica','bold');d.text(money(balance),MR-5,y+18,{align:'right'});y+=31;
- // Warranty block — each replaced spare has its own warranty
- const warrantyParts=spareList(j),wRows=j.jobType=='SALE'?[{name:'Sale items',days:0}]:(warrantyParts.length?warrantyParts:[{name:'Service / repair',days:0}]);
- const rowH=5.5,wh=9+wRows.length*rowH;
- box(ML,y,MR-ML,wh,[235,245,252],[185,215,235]);
- label('WARRANTY STATUS',ML+5,y+6);
- wRows.forEach((x,i)=>{const yy=y+11+i*rowH;d.setFont('helvetica','bold');d.setFontSize(7.5);d.setTextColor(...(N(x.days)?BLUE:[150,55,55]));d.text(`${txt(x.name)} — ${N(x.days)?N(x.days)+' DAYS WARRANTY':'WITHOUT WARRANTY'}`,ML+5,yy);if(N(x.days)){d.setFont('helvetica','normal');d.setFontSize(7);d.setTextColor(...DARK);const end=new Date(j.outAt||Date.now());end.setDate(end.getDate()+N(x.days));d.text(`Valid till: ${fd(end)}`,MR-5,yy,{align:'right'});}});
- y+=wh+5;
+ // Warranty is shown per spare/accessory in the billing table; no duplicate warranty box.
+
  // Footer terms
  label('IMPORTANT TERMS',ML,y);y+=6;
- y=wrap('Warranty, if provided, applies only to the part(s) mentioned above. It does not cover physical or liquid damage, accidental damage, corrosion, burn marks, tampering, or unrelated faults after delivery.',ML,y,MR-ML,8,false,GREY)+3;
+ y=wrap('Warranty, if provided, applies only to the spare parts and accessories listed above. It does not cover physical or liquid damage, accidental damage, corrosion, burn marks, tampering, or unrelated faults after delivery.',ML,y,MR-ML,8,false,GREY)+3;
  const footerY=Math.min(282,Math.max(258,y+10));
  d.setFont('helvetica','bold');d.setFontSize(10);d.setTextColor(...BLUE);d.text('Thank you for choosing GOWIN MOBILES!',105,footerY,{align:'center'});
  d.setFont('helvetica','normal');d.setFontSize(8);d.setTextColor(...GREY);d.text('For service support: 9500977305  |  Porur, Chennai',105,footerY+6,{align:'center'});
@@ -429,7 +427,7 @@ const n=(r.values||[]).map((v,i)=>{try{const j=JSON.parse(v[18]);j._row=i+2;
  if(v[16]!==undefined && v[16]!=='' ){j.spare=N(v[16]);j.spareEntered=true;}
  else if(j.spare==null){j.spare=0;j.spareEntered=false;}
  return j}catch(e){return null}}).filter(Boolean).sort((a,b)=>a.date<b.date?1:-1);
-const s=JSON.stringify(n);if(s!==last){last=s;jobs=n;if(view!='new'&&!document.activeElement?.matches('input,textarea,select'))render()}}
+if(view=='det'&&cur?.id){const local=J(cur.id);if(local){const ix=n.findIndex(x=>x.id==cur.id);if(ix>=0)n[ix]=local;else n.push(local)}}const s=JSON.stringify(n);if(s!==last){last=s;jobs=n;if(view!='new'&&view!='det'&&!document.activeElement?.matches('input,textarea,select'))render()}}
 async function saveSet(){try{await api(`${SH}${SID}/values/SETTINGS!A1?valueInputOption=RAW`,{method:'PUT',headers:JH,body:JSON.stringify({values:[[JSON.stringify(set)]]})})}catch(e){alert(e.message)}}
 async function fold(){if(FID)return FID;const q=encodeURIComponent("name='GOWIN PHOTOS' and mimeType='application/vnd.google-apps.folder' and trashed=false"),f=(await(await api(`${DR}?q=${q}&fields=files(id)`)).json()).files;
 FID=f.length?f[0].id:(await(await api(DR,{method:'POST',headers:JH,body:JSON.stringify({name:'GOWIN PHOTOS',mimeType:'application/vnd.google-apps.folder'})})).json()).id;localStorage.gm_fid=FID;return FID}
@@ -440,7 +438,8 @@ async function loadPics(id){pics[id]=[];try{const f=(await(await api(pq(id))).js
 async function del(id){if(!confirm('Delete job?'))return;const j=J(id);try{const m=await(await api(`${SH}${SID}?fields=sheets.properties`)).json(),sid=m.sheets.find(s=>s.properties.title=='SERVICE').properties.sheetId;
 await api(`${SH}${SID}:batchUpdate`,{method:'POST',headers:JH,body:JSON.stringify({requests:[{deleteDimension:{range:{sheetId:sid,dimension:'ROWS',startIndex:j._row-1,endIndex:j._row}}}]})});
 for(const x of(await(await api(pq(id))).json()).files||[])await api(`${DR}/${x.id}`,{method:'DELETE'})}catch(e){alert(e.message)}go('list');loadAll()}
-function addAcc(id){const n=$('#an').value.trim(),p=N($('#ap').value);if(!n)return alert('Item name enter pannunga');const j=J(id);billSnap(j);j.acc=[...(j.acc||[]),{n,p}];put(j)}
+function addAcc(id){const n=$('#an').value.trim(),p=N($('#ap').value),days=N($('#aw')?.value);if(!n)return alert('Item name enter pannunga');const j=J(id);billSnap(j);j.acc=[...(j.acc||[]),{n,p,days}];put(j)}
+function setAccWarranty(id,i,days){const j=J(id);if(!j)return;j.acc=j.acc||[];if(j.acc[i])j.acc[i].days=N(days);put(j)}
 function delAcc(id,i){const j=J(id);billSnap(j);j.acc=j.acc.filter((_,k)=>k!=i);put(j)}
 async function boot(){if(!SID){const q=encodeURIComponent("name='GOWIN SERVICE REPORT 2026' and mimeType='application/vnd.google-apps.spreadsheet' and trashed=false"),f=(await(await api(`${DR}?q=${q}&fields=files(id)`)).json()).files;
 if(f.length)SID=f[0].id;else{SID=(await(await api(SH.slice(0,-1),{method:'POST',headers:JH,body:JSON.stringify({properties:{title:'GOWIN SERVICE REPORT 2026'},sheets:[{properties:{title:'SERVICE'}},{properties:{title:'SETTINGS'}}]})})).json()).spreadsheetId;
