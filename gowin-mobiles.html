@@ -101,16 +101,11 @@ const LQ=['Liquid damage (water marks)','Liquid indicator red','Switch on aagala
 const ACC=['SIM','Memory card','Battery','Cover','Charger'];
 const J=id=>jobs.find(x=>x.id==id);
 const wdy=j=>j.wdays!=null?j.wdays:(j.warr?(set.wd||90):0);
-const spareList=j=>Array.isArray(j.spares)?j.spares.filter(x=>String(x.name||'').trim()).map(x=>({...x,cost:x.cost??j.spareCosts?.find(c=>c.name===x.name)?.cost??0,billAmount:x.billAmount??j.spareBills?.find(c=>c.name===x.name)?.amount??0})):((j.part&&String(j.part).trim())?[{name:j.part,days:wdy(j),cost:N(j.spare),billAmount:0}]:[]);
-const spareCostTotal=j=>Array.isArray(j.spares)?j.spares.reduce((t,x)=>t+N(x.cost),0):(Array.isArray(j.spareCosts)?j.spareCosts.reduce((t,x)=>t+N(x.cost),0):N(j.spare));
-const internalCost=j=>j.jobType=='SALE'?saleCost(j):spareCostTotal(j);
-const saleTotal=j=>(j.saleItems||[]).reduce((t,x)=>t+N(x.qty)*N(x.price),0),saleCost=j=>(j.saleItems||[]).reduce((t,x)=>t+N(x.qty)*N(x.cost),0);
 const accT=j=>(j.acc||[]).reduce((s,x)=>s+N(x.p),0),tmpT=j=>j.tmp=='paid'?N(j.tmpP):0;
-const spareBillTotal=j=>spareList(j).reduce((t,x)=>t+N(x.billAmount),0);
-const grand=j=>j.jobType=='SALE'?saleTotal(j):spareBillTotal(j)+tmpT(j)+accT(j),bal=j=>grand(j)-N(j.disc)-N(j.cash)-N(j.upi);
+const grand=j=>N(j.total)+tmpT(j)+accT(j),bal=j=>grand(j)-N(j.disc)-N(j.cash)-N(j.upi);
 const wEnd=j=>{const e=new Date(j.outAt||Date.now());e.setDate(e.getDate()+wdy(j));return fd(e)};
 const dtxt=j=>j.tmp=='free'?(N(j.tmpQ)>1?N(j.tmpQ)+' ':'')+'TEMPER':(N(j.disc)||'');
-const bill=j=>[j.tmp?`டெம்பர் / Temper${N(j.tmpQ)>1?' x'+N(j.tmpQ):''}: ${j.tmp=='free'?'FREE / இலவசம்':'₹'+tmpT(j)}`:'',...(j.acc||[]).map(x=>`${x.n}: ₹${N(x.p)}`),N(j.disc)?`தள்ளுபடி / Discount: ₹${N(j.disc)}`:''].filter(Boolean).join('\n');
+const bill=j=>[N(j.total)?`சர்வீஸ் / Service: ₹${N(j.total)}`:'',j.tmp?`டெம்பர் / Temper${N(j.tmpQ)>1?' x'+N(j.tmpQ):''}: ${j.tmp=='free'?'FREE / இலவசம்':'₹'+tmpT(j)}`:'',...(j.acc||[]).map(x=>`${x.n}: ₹${N(x.p)}`),N(j.disc)?`தள்ளுபடி / Discount: ₹${N(j.disc)}`:''].filter(Boolean).join('\n');
 
 const KEEP=['s1','s3','cid','lk','r_lock'];
 document.addEventListener('input',e=>{const t=e.target;if(!t.matches||!t.matches('input:not([type]),input[type=text],input[type=search],textarea')||KEEP.includes(t.id))return;const v=t.value,u=v.toUpperCase();if(v!==u){const a=t.selectionStart,b=t.selectionEnd;t.value=u;try{t.setSelectionRange(a,b)}catch(_){}}},true);
@@ -169,24 +164,23 @@ function repSet(p,d){window.repP=p;if(d)window.repD=d;report($('#app'))}
 function dueMsg(id){const j=J(id);wa(j,`Vanakkam ${j.name}, ungal ${j.model} (Job ${j.code}) ku ₹${bal(j)} baaki irukku. Seekiram vanthu settle pannunga. - ${set.shop}`)}
 function monthXl(){const n=new Date(),s=+new Date(n.getFullYear(),n.getMonth(),1),e=+new Date(n.getFullYear(),n.getMonth()+1,1);exp(j=>{const t=+new Date(j.date);return t>=s&&t<e},`GOWIN SERVICE REPORT ${MO[n.getMonth()]} ${n.getFullYear()}.xlsx`)}
 function report(a){const[s,e]=repRange(),P=window.repP||'today',inr=t=>t>=s&&t<e;
-const rec=jobs.filter(j=>j.jobType!='SALE'&&inr(+new Date(j.date))),del=jobs.filter(j=>j.status=='Delivered'&&j.jobType!='SALE'&&inr(j.outAt||+new Date(j.date))),sales=jobs.filter(j=>j.jobType=='SALE'&&inr(j.outAt||+new Date(j.date)));
-const serviceProfit=del.reduce((t,j)=>t+grand(j)-N(j.disc)-spareCostTotal(j),0),saleProfit=sales.reduce((t,j)=>t+saleTotal(j)-N(j.disc)-saleCost(j),0);
-const cs=new Set([...del,...sales,...rec.filter(j=>j.status!='Delivered')]);let cash=0,upi=0;cs.forEach(j=>{cash+=N(j.cash);upi+=N(j.upi)});
-const profit=del.reduce((t,j)=>t+grand(j)-N(j.disc)-spareCostTotal(j),0)+jobs.filter(j=>j.jobType=='SALE'&&inr(j.outAt||+new Date(j.date))).reduce((t,j)=>t+saleTotal(j)-N(j.disc)-saleCost(j),0),tot=(cash+upi)||1;
+const rec=jobs.filter(j=>inr(+new Date(j.date))),del=jobs.filter(j=>j.status=='Delivered'&&inr(j.outAt||+new Date(j.date)));
+const cs=new Set([...del,...rec.filter(j=>j.status!='Delivered')]);let cash=0,upi=0;cs.forEach(j=>{cash+=N(j.cash);upi+=N(j.upi)});
+const profit=del.reduce((t,j)=>t+grand(j)-N(j.disc)-N(j.spare),0),tot=(cash+upi)||1;
 const dues=jobs.filter(j=>(j.status=='Ready'||j.status=='Delivered')&&bal(j)>0),dsum=dues.reduce((t,j)=>t+bal(j),0);
 const box=(v,l,c)=>`<div style="background:var(--card);border:1px solid var(--bd);border-radius:4px;padding:10px 12px"><b style="display:block;font-size:20px;${c?'color:'+c:''}">${v}</b><span style="font-size:10.5px;letter-spacing:.8px;color:var(--mu)">${l}</span></div>`;
 a.innerHTML=`<div class="tabs">${[['today','Today'],['month','This month'],['date','Pick date']].map(x=>`<button class="${P==x[0]?'on':''}" onclick="repSet('${x[0]}')">${x[1]}</button>`).join('')}</div>
 ${P=='date'?`<input type="date" value="${localDateInput(window.repD||Date.now())}" onchange="repSet('date',this.value)">`:''}
-<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px">${box(rec.length,'JOBS RECEIVED')}${box(del.length,'DELIVERED')}${box('₹'+(cash+upi),'COLLECTED','var(--ok)')}${box('₹'+(serviceProfit+saleProfit),'TOTAL PROFIT','var(--ok)')}${box('₹'+serviceProfit,'SERVICE PROFIT','var(--ok)')}${box('₹'+saleProfit,'SALE PROFIT','var(--ok)')}</div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px">${box(rec.length,'JOBS RECEIVED')}${box(del.length,'DELIVERED')}${box('₹'+(cash+upi),'COLLECTED','var(--ok)')}${box('₹'+profit,'PROFIT','var(--ok)')}</div>
 <div class="card"><span class="cap">CASH VS UPI</span><div style="display:flex;height:6px;border-radius:3px;overflow:hidden;margin:8px 0"><div style="flex:${cash};background:var(--pr)"></div><div style="flex:${upi};background:var(--cy)"></div>${cash+upi?'':'<div style="flex:1;background:var(--bd2)"></div>'}</div><div class="tr"><span class="sm">Cash ₹${cash}</span><span class="sm">UPI ₹${upi}</span></div></div>
 <div class="card"><div class="tr"><span class="cap">PENDING DUES</span><b style="color:var(--pr)">₹${dsum}</b></div>${dues.map(j=>`<div class="tr" style="margin-top:8px"><span>${j.code} ${esc(j.name)}</span><span style="display:flex;gap:8px;align-items:center"><b style="color:var(--pr)">₹${bal(j)}</b><button class="w" style="width:auto;margin:0;padding:6px 10px" onclick="dueMsg(${j.id})">WA</button></span></div>`).join('')||'<p class="sm" style="margin:8px 0 0">Baaki illa.</p>'}</div>
-<button class="g" onclick="monthXl()">Download this month Excel</button><p class="sm">Payment: delivery date-la count aagum. Open job-la advance, receive date-la count aagum. Profit = Delivered jobs (total − discount − spare purchase cost).</p>`}
+<button class="g" onclick="monthXl()">Download this month Excel</button><p class="sm">Payment: delivery date-la count aagum. Open job-la advance, receive date-la count aagum. Profit = Delivered jobs (total − discount − spare).</p>`}
 function pickTemp(model){window.tempQ=model;go('temp')}
 
 function heroH(){const c=s=>jobs.filter(j=>j.status==s).length;
 return `<div class="stats"><div><b style="color:var(--cy)">${c('Received')}</b><span>RECEIVED</span></div><div><b style="color:var(--pr)">${c('Progress')}</b><span>IN PROG</span></div><div><b style="color:var(--ok)">${c('Ready')}</b><span>READY</span></div><div><b style="color:var(--mu)">${c('Delivered')}</b><span>DELIVERED</span></div></div>`}
 function tk(j){const t=grand(j)-N(j.disc),b=bal(j),pd=N(j.cash)+N(j.upi),L=(j.status=='Received'&&!pd)?`Estimate ₹${t}`:`₹${t}`,R=!t?'':b>0?`DUE ₹${b}`:'PAID',RC=b>0?'var(--pr)':'var(--ok)';
-return `<div class="card tk" onclick="go('det',${j.id})"><div class="tb"><div class="jh"><b class="mono">${j.code}</b><span class="stt ${j.status}">[${j.jobType=='SALE'?'SALE':(SN[j.status]||j.status)}]</span></div><div class="jn">${esc(j.name)} <span class="sm">${esc(j.phone)}</span></div><div class="sm">${esc(j.model)} – ${esc(j.problem)}${wdy(j)?' · 🛡️':''}</div></div><div class="ft"><b>${L}</b><span style="color:${RC}">${R}</span></div></div>`}
+return `<div class="card tk" onclick="go('det',${j.id})"><div class="tb"><div class="jh"><b class="mono">${j.code}</b><span class="stt ${j.status}">[${SN[j.status]||j.status}]</span></div><div class="jn">${esc(j.name)} <span class="sm">${esc(j.phone)}</span></div><div class="sm">${esc(j.model)} – ${esc(j.problem)}${wdy(j)?' · 🛡️':''}</div></div><div class="ft"><b>${L}</b><span style="color:${RC}">${R}</span></div></div>`}
 function lres(){const H=j=>[j.name,j.phone,j.code,j.model,j.problem,j.imei].join(' ').toLowerCase(),k=q.trim().toLowerCase();
 let L=k?jobs.filter(j=>H(j).includes(k)):jobs.filter(j=>filt=='Active'?(j.status!='Delivered'&&j.status!='Giveup'):filt=='All'||j.status==filt);
 const wr=k.length>=3?L.filter(j=>wdy(j)&&j.status=='Delivered'&&j.outAt).map(j=>{const e=new Date(j.outAt);e.setDate(e.getDate()+wdy(j));const d=Math.ceil((+e-Date.now())/864e5),ok=d>=0;return `<div class="card" style="border-color:${ok?'var(--ok)':'#5B2A2A'}"><div class="tr"><b style="color:${ok?'var(--ok)':'var(--er)'}">${ok?'IN WARRANTY':'WARRANTY OVER'}</b><span class="sm">${ok?d+' days left':'expired '+fd(e)}</span></div><div style="font-weight:600;margin:4px 0 2px">${esc(j.name)} · ${esc(j.model)}</div><div class="sm">${esc(j.part||'Part')} · ${wdy(j)} days · till ${fd(e)}</div></div>`}).join(''):'';
@@ -196,10 +190,8 @@ a.innerHTML=heroH()+(p.length?`<div class="alert">${p.length} mobile ${set.days}
 `<label class="sb">$<input id="sq" placeholder="Name / phone / model / job code" autocomplete="off" value="${esc(q)}" oninput="q=this.value;$('#lr').innerHTML=lres()"></label><div class="tabs">${['Active','Received','Progress','Ready','Delivered','Giveup','All'].map(s=>`<button class="${s==filt?'on':''}" onclick="filt='${s}';list($('#app'))">${s=='Progress'?'In Prog':s}</button>`).join('')}</div><button class="g" onclick="exp()">Excel download (GOWIN SERVICE REPORT)</button>`+
 '<div id="lr">'+lres()+'</div>'}
 function remindAll(){const p=pend();if(!p.length)return;const j=p[0];wa(j,`Vanakkam ${j.name}, ungal ${j.model} (Job ${j.code}) ready-a irukku. Seekiram vanthu eduthukkonga. - ${set.shop}`);if(p.length>1)alert('Matha customers-ku job open panni send pannunga.')}
-function form(a){cur={photos:[],idp:[],sig:''};window.jobChoice='';a.innerHTML=`<div class="card"><b class="st" style="font-size:14px">&gt; NEW_JOB</b><p class="sm">First select job type. Next process will open based on your selection.</p><div class="row"><button class="w" onclick="chooseJob('SERVICE')">🔧 SERVICE</button><button class="g" onclick="chooseJob('SALE')">🛍️ SALE</button></div></div>`}
-function chooseJob(t){window.jobChoice=t;if(t=='SALE')saleForm($('#app'));else serviceForm($('#app'))}
-function serviceForm(a){cur={photos:[],idp:[],sig:''};
-a.innerHTML=`<div class="card"><div class="tr"><b class="st" style="font-size:14px">&gt; NEW SERVICE JOB</b><button class="g" style="width:auto;margin:0;padding:6px 10px" onclick="form($('#app'))">Change type</button></div><label>Customer name</label><input id="n"><label>Phone</label><input id="p" type="tel" maxlength="10" oninput="custHint(this.value)" autocomplete="off"><div id="ch"></div>
+function form(a){cur={photos:[],idp:[],sig:''};
+a.innerHTML=`<div class="card"><b class="st" style="font-size:14px">&gt; NEW_JOB</b><label>Customer name</label><input id="n"><label>Phone</label><input id="p" type="tel" maxlength="10" oninput="custHint(this.value)" autocomplete="off"><div id="ch"></div>
 <div class="row"><div><label>Category</label><select id="cat"><option>SERVICE</option><option>ACCESSORIES</option></select></div><div><label>IMEI (optional)</label><input id="imei"></div></div>
 <label>Model (Brand + Model)</label><input id="m"><div id="mch" style="display:flex;gap:6px;flex-wrap:wrap"></div><label>Problem</label><textarea id="pr" rows="2"></textarea>
 <label>Lock/Pattern (optional)</label><input id="lk">
@@ -213,13 +205,6 @@ a.innerHTML=`<div class="card"><div class="tr"><b class="st" style="font-size:14
 <div class="card"><label style="color:var(--er);display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="dr" style="width:auto;margin-top:4px" onchange="$('#sg').style.display=this.checked?'block':'none'"><b>⚠️ Dead risk / data loss risk – repair panna device dead aagalaam. Shop responsible illa.</b></label>
 <div id="sg" style="display:none"><label>Customer signature (viralaala ezhuthunga)</label><canvas id="cv"></canvas><button class="g" onclick="clr()">Clear</button></div></div>
 <button id="cb" onclick="create()">✅ Create Job Code</button>`;sig()}
-function saleForm(a){a.innerHTML=`<div class="card"><div class="tr"><b class="st">&gt; NEW SALE</b><button class="g" style="width:auto;margin:0;padding:6px 10px" onclick="form($('#app'))">Change type</button></div><p class="sm">Customer details optional. Add one or more products.</p><label>Customer name (optional)</label><input id="sn" placeholder="Customer name"><label>Phone (optional)</label><input id="sp" type="tel" maxlength="10" placeholder="Phone number"></div><div class="card"><div class="tr"><b>Products</b><button class="g" style="width:auto;margin:0;padding:6px 10px" onclick="addSaleRow()">＋ Add Product</button></div><div id="sale_rows"></div><div class="kvr"><span>Total sale amount</span><b id="sale_sum">₹0</b></div></div><div class="card"><div class="row"><div><label>Discount ₹</label><input id="sd" type="number" min="0" value="0" oninput="saleCalc()"></div><div><label>Payment mode</label><select id="smode"><option value="cash">Cash</option><option value="upi">UPI</option><option value="split">Cash + UPI</option><option value="pending">Pending</option></select></div></div><div class="row"><div><label>Cash received ₹</label><input id="scash" type="number" min="0" value="0"></div><div><label>UPI received ₹</label><input id="supi" type="number" min="0" value="0"></div></div><button class="w" onclick="createSale()">✔ Create Sale</button></div>`;window.saleRows=[{name:'',qty:1,price:0,cost:0}];renderSaleRows()}
-function renderSaleRows(){const e=$('#sale_rows');if(!e)return;e.innerHTML=window.saleRows.map((x,i)=>`<div class="card" style="padding:9px;margin:7px 0;border-color:var(--bd2)"><div class="row"><div style="flex:1"><label>Product ${i+1}</label><input id="sale_name_${i}" value="${esc(x.name)}" placeholder="Product name"></div><button class="r" style="flex:0 0 40px;width:40px" onclick="removeSaleRow(${i})">✕</button></div><div class="row"><div><label>Qty</label><input id="sale_qty_${i}" type="number" min="1" value="${N(x.qty)||1}" oninput="saleCalc()"></div><div><label>Selling price ₹</label><input id="sale_price_${i}" type="number" min="0" value="${N(x.price)}" oninput="saleCalc()"></div><div><label>🔒 Purchase cost ₹</label><input id="sale_cost_${i}" type="number" min="0" value="${N(x.cost)}" oninput="saleCalc()" style="-webkit-text-security:disc"></div></div></div>`).join('');saleCalc()}
-function saleRead(){return window.saleRows.map((x,i)=>({name:U($('#sale_name_'+i)?.value.trim()||''),qty:Math.max(1,N($('#sale_qty_'+i)?.value)||1),price:N($('#sale_price_'+i)?.value),cost:N($('#sale_cost_'+i)?.value)}))}
-function saleCalc(){const rows=saleRead();const el=$('#sale_sum');if(el)el.textContent='₹'+rows.reduce((t,x)=>t+x.qty*x.price,0)}
-function addSaleRow(){window.saleRows=saleRead();window.saleRows.push({name:'',qty:1,price:0,cost:0});renderSaleRows()}
-function removeSaleRow(i){window.saleRows=saleRead().filter((x,k)=>k!==i);if(!window.saleRows.length)window.saleRows.push({name:'',qty:1,price:0,cost:0});renderSaleRows()}
-async function createSale(){const items=saleRead().filter(x=>x.name);if(!items.length)return alert('At least one product name enter pannunga');const total=items.reduce((t,x)=>t+x.qty*x.price,0),disc=N($('#sd').value),cash=N($('#scash').value),upi=N($('#supi').value);if(disc>total)return alert('Discount total-ai vida adhigam');if(cash+upi>total-disc)return alert('Received amount total sale amount-ai vida adhigam');const d=new Date(),pf=MO[d.getMonth()]+String(d.getFullYear()).slice(2),n=jobs.filter(j=>j.code.startsWith(pf)).reduce((m,j)=>Math.max(m,+j.code.slice(5)||0),0)+1;const j={id:Date.now(),code:pf+String(n).padStart(3,'0'),jobType:'SALE',name:U($('#sn').value.trim()),phone:$('#sp').value.trim(),cat:'SALE',model:items.map(x=>x.name).join(', '),problem:'',saleItems:items,total:0,disc,cash,upi,spare:0,salePaymentMode:$('#smode').value,status:'Delivered',date:d.toISOString(),outAt:Date.now(),billDone:true};const b=$('#app button.w');if(b)b.disabled=true;await put(j);go('det',j.id)}
 function sig(){const c=$('#cv'),x=c.getContext('2d');c.width=c.offsetWidth||300;c.height=120;x.lineWidth=2;x.lineCap='round';let d=false;
 const pt=e=>{const r=c.getBoundingClientRect();return[(e.clientX-r.left)*c.width/r.width,(e.clientY-r.top)*c.height/r.height]};
 c.onpointerdown=e=>{d=true;x.beginPath();x.moveTo(...pt(e))};c.onpointermove=e=>{if(d){x.lineTo(...pt(e));x.stroke()}};c.onpointerup=()=>{d=false;cur.sig=c.toDataURL()}}
@@ -229,11 +214,11 @@ if(!g('n')||g('p').length<10)return alert('Name and 10-digit phone venum');
 const dr=$('#dr').checked;if(dr&&!cur.sig)return alert('Dead risk mention pannirukeenga – customer signature venum');
 $('#cb').disabled=true;const d=new Date(),pf=MO[d.getMonth()]+String(d.getFullYear()).slice(2);
 const n=jobs.filter(j=>j.code.startsWith(pf)).reduce((m,j)=>Math.max(m,+j.code.slice(5)||0),0)+1;
-const j={id:Date.now(),code:pf+String(n).padStart(3,'0'),jobType:'SERVICE',name:g('n'),phone:g('p'),imei:g('imei'),cat:g('cat'),model:g('m'),problem:g('pr'),lock:g('lk'),estimate:N(g('tt')),total:0,disc:0,cash:g('ad_mode')=='cash'?N(g('ad')):0,upi:g('ad_mode')=='upi'?N(g('ad')):0,spare:0,spareEntered:false,work:'',warr:false,
+const j={id:Date.now(),code:pf+String(n).padStart(3,'0'),name:g('n'),phone:g('p'),imei:g('imei'),cat:g('cat'),model:g('m'),problem:g('pr'),lock:g('lk'),estimate:N(g('tt')),total:0,disc:0,cash:g('ad_mode')=='cash'?N(g('ad')):0,upi:g('ad_mode')=='upi'?N(g('ad')):0,spare:0,spareEntered:false,work:'',warr:false,
 checks:[...document.querySelectorAll('[name=ck]:checked')].map(e=>e.value),idType:g('it'),dead:dr,status:'Received',date:d.toISOString(),readyAt:0,outAt:0};
 try{await put(j);await upPics(j.id,cur);delete pics[j.id];go('det',j.id)}catch(e){$('#cb').disabled=false;alert('Save aagala: '+(e.message||e.code))}}
-function det(a){const j=J(cur.id);if(!j)return go('list');if(j.jobType=='SALE'){const items=j.saleItems||[];a.innerHTML=`<div class="dh"><button class="g bk" onclick="go('list')">&lt; BACK</button><div class="mono gd">${j.code}</div><span class="stt Delivered">[SALE]</span></div><div class="card"><b class="st">SALE DETAILS</b><p class="sm">${esc(j.name||'Walk-in customer')} · ${esc(j.phone||'-')}</p>${items.map(x=>`<div class="kvr"><span>${esc(x.name)} × ${N(x.qty)}</span><b>₹${N(x.qty)*N(x.price)}</b></div>`).join('')}<div class="kvr"><span>Sale total</span><b>₹${saleTotal(j)}</b></div>${N(j.disc)?`<div class="kvr"><span>Discount</span><b>− ₹${N(j.disc)}</b></div>`:''}<div class="kvr"><span>Paid (Cash / UPI)</span><b>₹${N(j.cash)} / ₹${N(j.upi)}</b></div><div class="kvr"><span>Balance</span><b>₹${bal(j)}</b></div><div class="kvr"><span>Internal purchase cost</span><b>₹${saleCost(j)}</b></div><div class="kvr"><span>Sale profit</span><b>₹${saleTotal(j)-N(j.disc)-saleCost(j)}</b></div><button onclick="pdf(${j.id})">PDF Invoice</button></div>`;return}if(!pics[j.id])loadPics(j.id);const P=pics[j.id]||[],sg=P.find(p=>p.kind=='sig');
-a.innerHTML=`<div class="dh"><button class="g bk" aria-label="Back" onclick="go('list')">&lt; BACK</button><div class="mono gd">${j.code}</div><span class="stt ${j.status}">[${j.jobType=='SALE'?'SALE':(SN[j.status]||j.status)}]</span></div>
+function det(a){const j=J(cur.id);if(!j)return go('list');if(!pics[j.id])loadPics(j.id);const P=pics[j.id]||[],sg=P.find(p=>p.kind=='sig');
+a.innerHTML=`<div class="dh"><button class="g bk" aria-label="Back" onclick="go('list')">&lt; BACK</button><div class="mono gd">${j.code}</div><span class="stt ${j.status}">[${SN[j.status]||j.status}]</span></div>
 <div style="padding:0 2px 12px"><div class="big">${esc(j.model||'-')}</div><div class="sm">${esc(j.name)} · ${esc(j.phone)}</div><div class="it">${esc(j.problem)}</div></div>
 <div class="seg">${[['Received','RECV','#67E8F9'],['Progress','PROG','#FFB000'],['Ready','READY','#A3E635'],['Delivered','DELIV','#9A9486']].map((x,i,arr)=>{const ci=arr.findIndex(y=>y[0]==j.status);return `<button class="sg ${j.status==x[0]?'on':i<ci?'done':''}" style="--c:${x[2]}" onclick="stage(${j.id},'${x[0]}')">${i<ci?'✓ ':''}${x[1]}</button>`}).join('')}</div>
 ${j.status=='Delivered'?`<div class="card"><label>Delivery date</label><input type="date" value="${outDateInput(j)}" onchange="setDeliveryDate(${j.id},this.value)"><p class="sm">Default: today. Yesterday/other date needed only in special cases.</p></div>`:''}
@@ -251,22 +236,19 @@ ${j.status=='Delivered'?`<div class="card"><label>Delivery date</label><input ty
 
 ${(()=>{const rd=repDone(j),e=!rd||ed['rep'+j.id],B=rd?'<span class="bdg ok">✔ COMPLETE</span>':'<span class="bdg">PENDING</span>';
 const head=`<div class="sec"><span class="rom">02</span><b class="st" style="margin:0">REPAIRING</b>${B}${rd&&!e?`<button class="g" style="width:auto;margin:0 0 0 8px;padding:6px 12px" onclick="editStage('rep',${j.id})">✏️ Edit</button>`:''}</div>`;
-const parts=spareList(j);
-if(!e)return `<div class="card">${head}<div class="kvr"><span>Work done</span><b>${esc(j.work||'-')}</b></div><div style="display:grid;grid-template-columns:minmax(0,1.2fr) minmax(88px,1fr) minmax(64px,.8fr);gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--bd2);font-size:11px;color:var(--mu);font-weight:700"><span>SPARE NAME</span><span>WARRANTY</span><span style="text-align:right">AMOUNT</span></div>${parts.map(x=>`<div style="display:grid;grid-template-columns:minmax(0,1.2fr) minmax(88px,1fr) minmax(64px,.8fr);gap:8px;align-items:center;padding:9px 0;border-bottom:1px solid var(--bd2)"><b style="font-size:12px;overflow-wrap:anywhere;text-align:left">${esc(x.name)}</b><span style="color:var(--ok);font-size:11px;font-weight:700">${N(x.days)?N(x.days)+' days warranty':'No warranty'}</span><b style="text-align:right;white-space:nowrap">₹${N(x.billAmount).toLocaleString('en-IN')}</b></div>`).join('')||'<div class="kvr"><span>Spare / part</span><b>-</b></div>'}<div class="kvr" style="margin-top:8px"><b>TOTAL SPARE BILL AMOUNT</b><b>₹${spareBillTotal(j).toLocaleString('en-IN')}</b></div></div>`;
-const draft=j.sparesDraft||parts;
-return `<div class="card">${head}<label>Work done (DESCRIPTION)</label><textarea id="rp_work" rows="2" placeholder="Repair process / work done...">${esc(j.work||'')}</textarea><div class="tr" style="align-items:center;margin:10px 0 5px"><b>Spare parts used</b><button class="g" style="width:auto;margin:0;padding:6px 10px" onclick="addRepairSpare(${j.id})">＋ Add Spare</button></div><div id="rp_spares">${draft.map((x,i)=>`<div class="card" style="padding:9px;margin:7px 0;border-color:var(--bd2)"><div class="row" style="align-items:center"><div style="flex:1"><label>Spare / Part ${i+1}</label><input id="rp_spare_name_${i}" value="${esc(x.name||'')}" placeholder="Display / Battery / Charging flex..."></div><button class="r" type="button" style="flex:0 0 42px;width:42px;padding:8px" onclick="removeRepairSpare(${j.id},${i})">✕</button></div><label>Customer Bill Amount ₹</label><input id="rp_spare_bill_${i}" type="number" min="0" value="${N(x.billAmount)}" placeholder="Bill amount ₹"><label>Warranty</label><select id="rp_spare_days_${i}">${[[0,'No warranty'],[90,'90 days'],[180,'180 days']].map(o=>`<option value="${o[0]}" ${N(x.days)==o[0]?'selected':''}>${o[1]}</option>`).join('')}</select></div>`).join('')}</div>
+if(!e)return `<div class="card">${head}<div class="kvr"><span>Work done</span><b>${esc(j.work||'-')}</b></div><div class="kvr"><span>Spare / part</span><b>${esc(j.part||'-')}</b></div><div class="kvr"><span>Warranty</span><b style="color:var(--ok)">${wdy(j)?wdy(j)+' days':'No warranty'}</b></div></div>`;
+return `<div class="card">${head}<label>Work done (DESCRIPTION)</label><textarea id="rp_work" rows="2" placeholder="Repair process / work done...">${esc(j.work||'')}</textarea><label>Spare / Part changed</label><input id="rp_part" value="${esc(j.part||'')}" placeholder="Display / Battery..."><label>Spare warranty</label><select id="rp_w">${[[0,'No warranty'],[90,'90 days'],[180,'180 days']].map(o=>`<option value="${o[0]}" ${wdy(j)==o[0]?'selected':''}>${o[1]}</option>`).join('')}</select>
 ${rd?`<div class="row"><button onclick="saveRep(${j.id},false)">💾 Save changes</button><button class="g" onclick="cancelStage('rep',${j.id})">Cancel</button></div>`:`<div class="row"><button class="w" onclick="saveRep(${j.id},true)">✔ Complete repair</button><button class="g" onclick="saveRep(${j.id},false)">Save draft</button></div><div class="sm">Complete pannina status READY-ku maarum, Billing open aagum.</div>`}</div>`})()}
 
 ${(()=>{const rd=repDone(j),bd=billDone(j),e=rd&&(!bd||ed['bill'+j.id]),B=bd?'<span class="bdg ok">✔ COMPLETE</span>':'<span class="bdg">'+(rd?'PENDING':'LOCKED')+'</span>';
 const head=`<div class="sec"><span class="rom">03</span><b class="st" style="margin:0">BILLING</b>${B}${bd&&!e?`<button class="g" style="width:auto;margin:0 0 0 8px;padding:6px 12px" onclick="editStage('bill',${j.id})">✏️ Edit</button>`:''}</div>`;
 if(!rd)return `<div class="card lock">${head}<div class="sm">Repairing complete pannina piragu Billing open aagum.</div></div>`;
-const costParts=spareList(j);
-const spare=`<label style="margin-top:8px">🔒 Spare purchase cost ₹ (internal only — customer PDF-la varaathu)</label>${costParts.length?costParts.map((x,i)=>`<div class="row" style="align-items:center"><div style="flex:1"><label>${esc(x.name)} — Purchase cost (internal) ₹</label><input id="spare_cost_${j.id}_${i}" type="text" inputmode="numeric" autocomplete="off" ${e?'':'readonly'} value="${j.spareCosts?.find(c=>c.name===x.name)?.cost!=null?N(j.spareCosts.find(c=>c.name===x.name).cost):(!Array.isArray(j.spareCosts)&&i===0&&N(j.spare)?N(j.spare):'')}" placeholder="Purchase cost ₹" oninput="this.value=this.value.replace(/\\D/g,'')" style="margin:3px 0 8px;-webkit-text-security:disc"></div><button class="g" type="button" title="Press and hold to view spare price" style="flex:0 0 48px;width:48px;padding:10px;user-select:none;-webkit-user-select:none;touch-action:none" onmousedown="showSpare(${j.id},${i})" onmouseup="hideSpare(${j.id},${i})" onmouseleave="hideSpare(${j.id},${i})" ontouchstart="showSpare(${j.id},${i});event.preventDefault()" ontouchend="hideSpare(${j.id},${i})" ontouchcancel="hideSpare(${j.id},${i})">👁️</button></div>`).join(''):`<div class="sm">Repairing-la spare add pannala. Spare cost ₹0.</div>`}`;
+const spare=`<label style="margin-top:8px">🔒 Spare purchase cost ₹ (internal only — customer PDF-la varaathu; use pannala na 0 enter pannunga)</label><div class="row" style="align-items:center"><input id="spare_${j.id}" type="text" inputmode="numeric" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" ${e?'':'readonly'} value="${j.spareEntered?N(j.spare):''}" placeholder="Enter cost or 0" oninput="this.value=this.value.replace(/\\D/g,'');J(${j.id}).spareEntered=this.value.trim()!==''" style="margin:3px 0 8px;-webkit-text-security:disc"><button class="g" type="button" title="Press and hold to view spare price" style="flex:0 0 52px;width:52px;padding:10px;user-select:none;-webkit-user-select:none;touch-action:none" onmousedown="showSpare(${j.id})" onmouseup="hideSpare(${j.id})" onmouseleave="hideSpare(${j.id})" ontouchstart="showSpare(${j.id});event.preventDefault()" ontouchend="hideSpare(${j.id})" ontouchcancel="hideSpare(${j.id})">👁️</button></div>`;
 const tot=`<div class="tot big"><span class="cap">Total</span><b>₹${grand(j)-N(j.disc)}</b></div><div class="tot"><span class="sm">Balance due</span><b style="color:${bal(j)>0?'var(--pr)':'var(--ok)'}">₹${bal(j)}</b></div>`;
-if(!e)return `<div class="card">${head}${j.estimate?`<div class="kvr"><span>Initial estimate</span><b>₹${N(j.estimate)}</b></div>`:''}${j.tmp?`<div class="kvr"><span>Temper${N(j.tmpQ)>1?' x'+N(j.tmpQ):''}</span><b>${j.tmp=='free'?'FREE':'₹'+tmpT(j)}</b></div>`:''}${(j.acc||[]).map(x=>`<div class="kvr"><span>${esc(x.n)}</span><b>₹${N(x.p)}</b></div>`).join('')}${N(j.disc)?`<div class="kvr"><span>Discount</span><b>− ₹${N(j.disc)}</b></div>`:''}<div class="kvr"><span>Cash / UPI</span><b>₹${N(j.cash)} / ₹${N(j.upi)}</b></div>${tot}${spare}<div class="kvr"><span>Internal spare purchase total</span><b>₹${spareCostTotal(j)}</b></div></div>`;
-return `<div class="card">${head}<div class="row"><div><label>Initial estimate ₹</label><input id="b_estimate" type="number" min="0" inputmode="numeric" value="${N(j.estimate)}" placeholder="Initial estimate amount" onchange="saveEstimateDraft(${j.id},this.value)"></div><div><label>Discount ₹</label><input id="b_disc" type="number" value="${N(j.disc)}"></div></div><label>🛡️ Temper</label><select id="b_tmp" onchange="billSnap(J(${j.id}));upd(${j.id},'tmp',this.value)"><option value="" ${!j.tmp?'selected':''}>No Temper</option><option value="free" ${j.tmp=='free'?'selected':''}>Free Temper</option><option value="paid" ${j.tmp=='paid'?'selected':''}>Paid Temper</option></select>${j.tmp?`<div class="row"><div><label>Temper qty</label><input id="b_tq" type="number" min="1" value="${j.tmpQ||1}"></div>${j.tmp=='paid'?`<div><label>Temper price ₹</label><input id="b_tp" type="number" value="${N(j.tmpP)}"></div>`:''}</div>`:''}
-<label>🛍️ Accessories / Extra items</label>${(j.acc||[]).map((x,i)=>`<div class="card" style="padding:8px;margin:6px 0;border-color:var(--bd2)"><div class="row" style="align-items:center"><b style="flex:1">${esc(x.n)} – ₹${N(x.p)}</b><button class="g" style="flex:0 0 48px" onclick="delAcc(${j.id},${i})">✕</button></div><label>Accessory warranty</label><select onchange="setAccWarranty(${j.id},${i},this.value)">${[[0,'No warranty'],[30,'30 days'],[90,'90 days'],[120,'120 days'],[180,'180 days']].map(o=>`<option value="${o[0]}" ${N(x.days)==o[0]?'selected':''}>${o[1]}</option>`).join('')}</select></div>`).join('')}
-<div class="row"><input id="an" placeholder="Item (charger, cable, case...)"/><input id="ap" type="number" placeholder="₹ price"></div><label>Accessory warranty</label><select id="aw"><option value="0">No warranty</option><option value="30">30 days</option><option value="90">90 days</option><option value="120">120 days</option><option value="180">180 days</option></select><button class="g" onclick="addAcc(${j.id})">➕ Add accessory</button>
+if(!e)return `<div class="card">${head}${j.estimate?`<div class="kvr"><span>Initial estimate</span><b>₹${N(j.estimate)}</b></div>`:''}<div class="kvr"><span>Final service / repair cost</span><b>₹${N(j.total)}</b></div>${j.tmp?`<div class="kvr"><span>Temper${N(j.tmpQ)>1?' x'+N(j.tmpQ):''}</span><b>${j.tmp=='free'?'FREE':'₹'+tmpT(j)}</b></div>`:''}${(j.acc||[]).map(x=>`<div class="kvr"><span>${esc(x.n)}</span><b>₹${N(x.p)}</b></div>`).join('')}${N(j.disc)?`<div class="kvr"><span>Discount</span><b>− ₹${N(j.disc)}</b></div>`:''}<div class="kvr"><span>Cash / UPI</span><b>₹${N(j.cash)} / ₹${N(j.upi)}</b></div>${tot}${spare}</div>`;
+return `<div class="card">${head}${j.estimate?`<div class="kvr"><span>Initial estimate</span><b>₹${N(j.estimate)}</b></div><p class="sm">Additional repair work / parts cost ellam serthu final service cost enter pannunga.</p>`:''}<div class="row"><div><label>Final service cost ₹</label><input id="b_total" type="number" min="0" value="${N(j.total)}"></div><div><label>Discount ₹</label><input id="b_disc" type="number" value="${N(j.disc)}"></div></div><label>🛡️ Temper</label><select id="b_tmp" onchange="billSnap(J(${j.id}));upd(${j.id},'tmp',this.value)"><option value="" ${!j.tmp?'selected':''}>No Temper</option><option value="free" ${j.tmp=='free'?'selected':''}>Free Temper</option><option value="paid" ${j.tmp=='paid'?'selected':''}>Paid Temper</option></select>${j.tmp?`<div class="row"><div><label>Temper qty</label><input id="b_tq" type="number" min="1" value="${j.tmpQ||1}"></div>${j.tmp=='paid'?`<div><label>Temper price ₹</label><input id="b_tp" type="number" value="${N(j.tmpP)}"></div>`:''}</div>`:''}
+<label>🛍️ Accessories / Extra items</label>${(j.acc||[]).map((x,i)=>`<div class="row" style="align-items:center"><span>${esc(x.n)} – ₹${N(x.p)}</span><button class="g" style="flex:0 0 60px" onclick="delAcc(${j.id},${i})">✕</button></div>`).join('')}
+<div class="row"><input id="an" placeholder="Item (charger, cable, case...)"/><input id="ap" type="number" placeholder="₹ price"></div><button class="g" onclick="addAcc(${j.id})">➕ Add accessory</button>
 <div class="row"><div><label>Cash received (incl. advance) ₹</label><input id="b_cash" type="number" min="0" value="${N(j.cash)}"></div><div><label>UPI received (incl. advance) ₹</label><input id="b_upi" type="number" min="0" value="${N(j.upi)}"></div></div>${tot}${spare}
 ${bd?`<div class="row"><button onclick="saveBill(${j.id},false)">💾 Save changes</button><button class="g" onclick="cancelStage('bill',${j.id})">Cancel</button></div>`:`<div class="row"><button class="w" onclick="saveBill(${j.id},true)">✔ Complete billing</button><button class="g" onclick="saveBill(${j.id},false)">Save draft</button></div><div class="sm">Complete pannina status DELIVERED aagum.</div>`}</div>`})()}
 
@@ -276,24 +258,17 @@ ${j.status=='Giveup'?`<div class="card"><b class="st" style="color:var(--er)">GI
 let ed={};
 const repDone=j=>j.repDone!=null?j.repDone:(j.status=='Ready'||j.status=='Delivered');
 const billDone=j=>j.billDone!=null?j.billDone:j.status=='Delivered';
-function repSnap(j){const g=x=>document.getElementById(x);if(!g('rp_work'))return;j.work=U(g('rp_work').value.trim());const a=[];let i=0;while(g('rp_spare_name_'+i)){const name=g('rp_spare_name_'+i).value.trim(),days=+g('rp_spare_days_'+i).value||0,old=spareList(j).find(x=>x.name===name)||{},billAmount=N(g('rp_spare_bill_'+i)?.value??old.billAmount);if(name)a.push({name:U(name),days,cost:N(old.cost),billAmount});i++}j.sparesDraft=a}
-async function saveEstimateDraft(id,value){const j=J(id);if(!j)return;j.estimate=N(value);try{if(j._row)await api(`${SH}${SID}/values/SERVICE!A${j._row}:S${j._row}?valueInputOption=RAW`,{method:'PUT',headers:JH,body:JSON.stringify({values:[rowv(j,j._row-1)]})});}catch(e){alert('Estimate save aagala: '+e.message)}}
-function billSnap(j){const g=x=>document.getElementById(x);if(g('b_estimate'))j.estimate=N(g('b_estimate').value);if(g('b_disc')){j.disc=N(g('b_disc').value);j.cash=N(g('b_cash').value);j.upi=N(g('b_upi').value);}
- if(g('b_tmp'))j.tmp=g('b_tmp').value;if(g('b_tq'))j.tmpQ=+g('b_tq').value||1;if(g('b_tp'))j.tmpP=N(g('b_tp').value);const a=spareList(j);if(a.length){j.spareCosts=a.map((x,i)=>({name:x.name,cost:N(g('spare_cost_'+j.id+'_'+i)?.value??x.cost)}));j.spareBills=a.map(x=>({name:x.name,amount:N(x.billAmount)}));j.spares=a.map((x,i)=>({...x,cost:j.spareCosts[i].cost,billAmount:j.spareBills[i].amount}));j.spare=j.spareCosts.reduce((t,x)=>t+N(x.cost),0)}else{j.spareCosts=[];j.spareBills=[];j.spare=0}j.spareEntered=true}
-function showRepairSpare(i){const e=document.getElementById('rp_spare_cost_'+i);if(e)e.style.webkitTextSecurity='none'}
-function hideRepairSpare(i){const e=document.getElementById('rp_spare_cost_'+i);if(e)e.style.webkitTextSecurity='disc'}
-function updateRepairCostPreview(){}
-function addRepairSpare(id){const j=J(id);repSnap(j);j.sparesDraft=[...(j.sparesDraft||[]),{name:'',days:0}];det($('#app'))}
-function removeRepairSpare(id,i){const j=J(id);repSnap(j);j.sparesDraft=(j.sparesDraft||[]).filter((_,k)=>k!==i);det($('#app'))}
-
+function repSnap(j){const g=x=>document.getElementById(x);if(!g('rp_work'))return;j.work=U(g('rp_work').value.trim());j.part=U(g('rp_part').value.trim());j.wdays=+g('rp_w').value||0}
+function billSnap(j){const g=x=>document.getElementById(x);if(!g('b_total'))return;j.total=N(g('b_total').value);j.disc=N(g('b_disc').value);j.cash=N(g('b_cash').value);j.upi=N(g('b_upi').value);
+ if(g('b_tmp'))j.tmp=g('b_tmp').value;if(g('b_tq'))j.tmpQ=+g('b_tq').value||1;if(g('b_tp'))j.tmpP=N(g('b_tp').value);const sp=g('spare_'+j.id);if(sp&&!sp.readOnly){j.spareEntered=sp.value.trim()!=='';if(j.spareEntered)j.spare=+sp.value.replace(/\D/g,'')||0}}
 function editStage(k,id){ed[k+id]=1;det($('#app'))}
 function cancelStage(k,id){delete ed[k+id];det($('#app'))}
-function saveRep(id,fin){const j=J(id);repSnap(j);j.spares=(j.sparesDraft||spareList(j)).filter(x=>x.name);delete j.sparesDraft;j.part=j.spares.map(x=>x.name).join(', ');j.wdays=j.spares[0]?.days||0;j.spareCosts=j.spares.map(x=>({name:x.name,cost:N(x.cost)}));j.spareBills=j.spares.map(x=>({name:x.name,amount:N(x.billAmount)}));j.spare=spareCostTotal(j);j.spareEntered=true;j.total=0;
+function saveRep(id,fin){const j=J(id);repSnap(j);
  if(fin){if(!j.work)return alert('Work done (description) enter pannunga');j.repDone=true;j.repAt=Date.now();if(j.status=='Received'||j.status=='Progress'){j.status='Ready';j.readyAt=Date.now()}}
  else if(j.status=='Received')j.status='Progress';
  delete ed['rep'+id];put(j)}
 function saveBill(id,fin){const j=J(id);billSnap(j);
- if(fin){if(!repDone(j))return alert('Mudhalil Repairing complete pannunga');if(N(j.disc)<0||N(j.disc)>grand(j))return alert('Discount total cost-ai vida adhigama irukka koodathu.');if(grand(j)-N(j.disc)<=0&&!confirm('Total ₹0. Appadiye complete pannalaamaa?'))return;
+ if(fin){if(!repDone(j))return alert('Mudhalil Repairing complete pannunga');if(!j.spareEntered)return alert('Spare purchase cost enter pannunga. Spare use pannala na 0 enter pannunga.');if(N(j.disc)<0||N(j.disc)>grand(j))return alert('Discount total cost-ai vida adhigama irukka koodathu.');if(grand(j)-N(j.disc)<=0&&!confirm('Total ₹0. Appadiye complete pannalaamaa?'))return;
   const b=bal(j);if(b>0&&!confirm('Balance ₹'+b+' innum baaki irukku. Appadiye Delivered-a complete pannalaamaa?'))return;
   j.billDone=true;j.billAt=Date.now();j.status='Delivered';if(!j.outAt)j.outAt=Date.now()}
  delete ed['bill'+id];put(j)}
@@ -316,8 +291,8 @@ function saveReceiving(id){
  j.dead=!!document.getElementById('r_dead')?.checked;
  put(j); alert('Receiving details updated ✅');
 }
-function showSpare(id,n){const i=$('#spare_cost_'+id+'_'+n);if(i)i.style.webkitTextSecurity='none';}
-function hideSpare(id,n){const i=$('#spare_cost_'+id+'_'+n);if(i)i.style.webkitTextSecurity='disc';}
+function showSpare(id){const i=$('#spare_'+id);if(i)i.style.webkitTextSecurity='none';}
+function hideSpare(id){const i=$('#spare_'+id);if(i)i.style.webkitTextSecurity='disc';}
 function upd(id,k,v){const j=J(id);j[k]=v;put(j)}
 function localDateInput(v){const d=new Date(v||Date.now());return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
 function outDateInput(j){return localDateInput(j.outAt||Date.now())}
@@ -343,7 +318,7 @@ async function pdf(id){
  d.setTextColor(255,255,255);d.setFont('helvetica','bold');d.setFontSize(22);d.text('GOWIN MOBILES',22,28);
  d.setFont('helvetica','normal');d.setFontSize(9);d.text('MOBILE & LAPTOP SERVICE CENTRE',22,35);
  d.setFontSize(8);d.text('206, Kundrathur Main Rd, Kungumam Nagar,',22,42);d.text('Porur, Chennai-600116  |  C.no: 9500977305',22,47);
- d.setFont('helvetica','bold');d.setFontSize(14);d.setTextColor(255,255,255);d.text(j.jobType=='SALE'?'SALE':'SERVICE',179,29,{align:'right'});d.text('INVOICE',179,36,{align:'right'});
+ d.setFont('helvetica','bold');d.setFontSize(14);d.setTextColor(255,255,255);d.text('SERVICE',179,29,{align:'right'});d.text('INVOICE',179,36,{align:'right'});
  // Invoice metadata
  let y=63;
  label('INVOICE / JOB CODE',ML,y);label('INVOICE DATE',130,y);
@@ -355,43 +330,47 @@ async function pdf(id){
  value(j.name,ML+5,y+17,75);label('MOBILE NUMBER',ML+5,y+27);value(j.phone,ML+5,y+35,75);
  value(j.model,113,y+17,76);label('IMEI / SERIAL NUMBER',113,y+27);value(j.imei||'Not provided',113,y+35,76);
  // Complaint / work
- y=136;if(j.jobType!='SALE'){label('CUSTOMER REPORTED ISSUE',ML,y);y=wrap(j.problem,ML,y+7,MR-ML,10,false,DARK)+4;label('WORK DONE / SERVICE DESCRIPTION',ML,y);y=wrap(j.work||'Not specified',ML,y+7,MR-ML,10,false,DARK)+5;}
+ y=136;label('CUSTOMER REPORTED ISSUE',ML,y);y=wrap(j.problem,ML,y+7,MR-ML,10,false,DARK)+4;
+ label('WORK DONE / SERVICE DESCRIPTION',ML,y);y=wrap(j.work||'Not specified',ML,y+7,MR-ML,10,false,DARK)+5;
  line(ML,y,MR,y);y+=9;
  // Charges table
  label('BILLING DETAILS',ML,y);y+=7;
- const warrantyDate=days=>{if(!N(days))return '—';const end=new Date(j.outAt||Date.now());end.setDate(end.getDate()+N(days));return fd(end)};
- const billRows=[];
- if(j.jobType=='SALE'){(j.saleItems||[]).forEach(x=>billRows.push({name:`${txt(x.name)} x ${N(x.qty)}`,days:0,amount:money(N(x.qty)*N(x.price))}));}
- else {spareList(j).forEach(x=>{if(N(x.billAmount))billRows.push({name:txt(x.name),days:N(x.days),amount:money(x.billAmount)});});}
- if(j.tmp)billRows.push({name:'Tempered glass'+(N(j.tmpQ)>1?' x'+N(j.tmpQ):''),days:0,amount:j.tmp=='free'?'FREE':money(tmpT(j))});
- (j.acc||[]).forEach(x=>billRows.push({name:txt(x.n),days:N(x.days),amount:money(x.p)}));
- const colX=[ML+3,ML+88,ML+128,MR-3];
- const drawBillHeader=()=>{box(ML,y-5,MR-ML,10,BLUE);d.setFont('helvetica','bold');d.setFontSize(8);d.setTextColor(255,255,255);d.text('DESCRIPTION',colX[0],y+2);d.text('WARRANTY',colX[1],y+2);d.text('VALID TILL',colX[2],y+2);d.text('AMOUNT',colX[3],y+2,{align:'right'});y+=10;};
- drawBillHeader();
- billRows.forEach(x=>{d.setFont('helvetica','normal');d.setFontSize(8.5);d.setTextColor(...DARK);d.text(txt(x.name).slice(0,34),colX[0],y);d.text(N(x.days)?N(x.days)+' Days':'No Warranty',colX[1],y);d.text(warrantyDate(x.days),colX[2],y);d.setFont('helvetica','bold');d.text(x.amount,colX[3],y,{align:'right'});line(ML,y+3,MR,y+3,[225,230,235]);y+=8;});
- if(N(j.disc)){d.setFont('helvetica','normal');d.setFontSize(8.5);d.setTextColor(...DARK);d.text('Discount',colX[0],y);d.text('- '+money(j.disc),colX[3],y,{align:'right'});line(ML,y+3,MR,y+3,[225,230,235]);y+=8;}
+ const row=(name,amount,em=false)=>{
+   d.setFont('helvetica',em?'bold':'normal');d.setFontSize(10);d.setTextColor(...DARK);
+   d.text(name,ML+3,y);d.text(amount,MR-3,y,{align:'right'});line(ML,y+3,MR,y+3,[225,230,235]);y+=9;
+ };
+ box(ML,y-5,MR-ML,10,BLUE);d.setFont('helvetica','bold');d.setFontSize(9);d.setTextColor(255,255,255);d.text('DESCRIPTION',ML+3,y+2);d.text('AMOUNT',MR-3,y+2,{align:'right'});y+=12;
+ if(N(j.total))row('Service / Repair',money(j.total));
+ if(j.tmp)row('Tempered glass'+(N(j.tmpQ)>1?' x'+N(j.tmpQ):''),j.tmp=='free'?'FREE':money(tmpT(j)));
+ (j.acc||[]).forEach(x=>row(txt(x.n),money(x.p)));
+ if(N(j.disc))row('Discount','- '+money(j.disc));
  const total=grand(j)-N(j.disc),paid=N(j.cash)+N(j.upi),balance=bal(j);
  box(ML,y,MR-ML,23,LIGHT);
  label('TOTAL AMOUNT',ML+5,y+8);d.setFont('helvetica','bold');d.setFontSize(16);d.setTextColor(...BLUE);d.text(money(total),MR-5,y+10,{align:'right'});
  label('PAID',ML+5,y+18);d.setFont('helvetica','normal');d.setFontSize(9);d.setTextColor(...DARK);d.text(money(paid),55,y+18);
  label('BALANCE DUE',112,y+18);d.setFont('helvetica','bold');d.text(money(balance),MR-5,y+18,{align:'right'});y+=31;
- // Warranty is shown per spare/accessory in the billing table; no duplicate warranty box.
-
+ // Warranty block
+ const days=wdy(j);
+ box(ML,y,MR-ML,days?25:19,days?[235,245,252]:[248,241,241],days?[185,215,235]:[230,205,205]);
+ label('WARRANTY STATUS',ML+5,y+7);
+ d.setFont('helvetica','bold');d.setFontSize(11);d.setTextColor(...(days?BLUE:[150,55,55]));
+ d.text(days?`${days} DAYS WARRANTY`:'WITHOUT WARRANTY',ML+5,y+15);
+ if(days){d.setFont('helvetica','normal');d.setFontSize(9);d.setTextColor(...DARK);d.text(`Covered part: ${txt(j.part||'Replaced part')}   |   Valid till: ${wEnd(j)}`,ML+5,y+21);}
+ y+=days?32:26;
  // Footer terms
  label('IMPORTANT TERMS',ML,y);y+=6;
- y=wrap('Warranty, if provided, applies only to the spare parts and accessories listed above. It does not cover physical or liquid damage, accidental damage, corrosion, burn marks, tampering, or unrelated faults after delivery.',ML,y,MR-ML,8,false,GREY)+3;
- const footerY=Math.min(282,Math.max(258,y+10));
- d.setFont('helvetica','bold');d.setFontSize(10);d.setTextColor(...BLUE);d.text('Thank you for choosing GOWIN MOBILES!',105,footerY,{align:'center'});
- d.setFont('helvetica','normal');d.setFontSize(8);d.setTextColor(...GREY);d.text('For service support: 9500977305  |  Porur, Chennai',105,footerY+6,{align:'center'});
+ y=wrap('Warranty, if provided, applies only to the part(s) mentioned above. It does not cover physical or liquid damage, accidental damage, corrosion, burn marks, tampering, or unrelated faults after delivery.',ML,y,MR-ML,8,false,GREY)+3;
+ d.setFont('helvetica','bold');d.setFontSize(10);d.setTextColor(...BLUE);d.text('Thank you for choosing GOWIN MOBILES!',105,276,{align:'center'});
+ d.setFont('helvetica','normal');d.setFontSize(8);d.setTextColor(...GREY);d.text('For service support: 9500977305  |  Porur, Chennai',105,282,{align:'center'});
  const f=new File([d.output('blob')],`${j.code}-invoice.pdf`,{type:'application/pdf'});
  if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],text:'Invoice '+j.code});return}catch(e){}}
  d.save(f.name);
 }
-const desc=j=>j.jobType=='SALE'?(j.saleItems||[]).map(x=>`${x.name} x${x.qty}`).join(', '):[j.work||'',j.status=='Giveup'?`CANCELLED: ${j.giveReason||''} - ${j.giveRemark||''}`:'',j.tmp=='paid'?'+ TEMPER':'',...(j.acc||[]).map(x=>'+ '+x.n),wdy(j)?`(W ${wdy(j)} DAYS)`:''].filter(Boolean).join(' ');
+const desc=j=>[j.work||'',j.status=='Giveup'?`CANCELLED: ${j.giveReason||''} - ${j.giveRemark||''}`:'',j.tmp=='paid'?'+ TEMPER':'',...(j.acc||[]).map(x=>'+ '+x.n),wdy(j)?`(W ${wdy(j)} DAYS)`:''].filter(Boolean).join(' ');
 
 async function exp(f,nm){if(!window.XLSX)return;
 const H=['S.NO','DATE','JOB CODE','IMEI','CUSTOMER NAME','CONTACT NO','CATEGARY','MODEL','PROBLEM','PRICES','CASH','UPI','DISCOUNT','DESCRIPTION','STATUS','HANDOVER','SPARE','F'];
-const R=[...jobs].filter(f||(()=>true)).sort((a,b)=>a.date>b.date?1:-1).map((j,i)=>[i+1,fd(j.date),j.code,j.imei||'',U(j.name),j.phone,j.cat,U(j.model),U(j.problem),grand(j),N(j.cash),N(j.upi),dtxt(j),U(desc(j)),SN[j.status],j.outAt?fd(j.outAt):'',internalCost(j),grand(j)-N(j.disc)-internalCost(j)]);
+const R=[...jobs].filter(f||(()=>true)).sort((a,b)=>a.date>b.date?1:-1).map((j,i)=>[i+1,fd(j.date),j.code,j.imei||'',U(j.name),j.phone,j.cat,U(j.model),U(j.problem),grand(j),N(j.cash),N(j.upi),dtxt(j),U(desc(j)),SN[j.status],j.outAt?fd(j.outAt):'',N(j.spare),grand(j)-N(j.disc)-N(j.spare)]);
 const ws=XLSX.utils.aoa_to_sheet([H,...R]);ws['!cols']=[6,10,12,16,20,13,11,18,30,8,8,8,9,40,12,10,8,8].map(w=>({wch:w}));
 const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'SERVICE');
 const x=document.createElement('a');x.href=URL.createObjectURL(new Blob([XLSX.write(wb,{type:'array',bookType:'xlsx'})]));x.download=nm||'GOWIN SERVICE REPORT 2026.xlsx';x.click()}
@@ -413,7 +392,7 @@ const CID=()=>String(localStorage.gm_cid||'').replace(/^https?:\/\//,'').trim(),
 const HDR=['S.NO','DATE','JOB CODE','IMEI','CUSTOMER NAME','CONTACT NO','CATEGARY','MODEL','PROBLEM','PRICES','CASH','UPI','DISCOUNT','DESCRIPTION','STATUS','HANDOVER','SPARE','F','APP DATA (touch pannaadheenga)'];
 function getToken(){if(tok&&Date.now()<tex)return Promise.resolve(tok);return new Promise((res,rej)=>{tc.callback=r=>{if(r.error)return rej(r);tok=r.access_token;tex=Date.now()+r.expires_in*1000-60000;res(tok)};tc.error_callback=rej;tc.requestAccessToken({prompt:''})})}
 async function api(u,o={}){const r=await fetch(u,{...o,headers:{Authorization:'Bearer '+await getToken(),...(o.headers||{})}});if(!r.ok)throw new Error((await r.text()).slice(0,200));return r}
-const rowv=(j,n)=>{const r={...j};delete r._row;return[n,fd(j.date),j.code,j.imei||'',U(j.name),j.phone,j.cat,U(j.model),U(j.problem),grand(j),N(j.cash),N(j.upi),dtxt(j),U(desc(j)),SN[j.status],j.outAt?fd(j.outAt):'',internalCost(j),grand(j)-N(j.disc)-internalCost(j),JSON.stringify(r)]};
+const rowv=(j,n)=>{const r={...j};delete r._row;return[n,fd(j.date),j.code,j.imei||'',U(j.name),j.phone,j.cat,U(j.model),U(j.problem),grand(j),N(j.cash),N(j.upi),dtxt(j),U(desc(j)),SN[j.status],j.outAt?fd(j.outAt):'',N(j.spare),grand(j)-N(j.disc)-N(j.spare),JSON.stringify(r)]};
 const srt=()=>jobs.sort((a,b)=>a.date<b.date?1:-1);
 async function put(j){if(view!='new')render();try{
 if(j._row){const n=j._row;await api(`${SH}${SID}/values/SERVICE!A${n}:S${n}?valueInputOption=RAW`,{method:'PUT',headers:JH,body:JSON.stringify({values:[rowv(j,n-1)]})})}
@@ -427,7 +406,7 @@ const n=(r.values||[]).map((v,i)=>{try{const j=JSON.parse(v[18]);j._row=i+2;
  if(v[16]!==undefined && v[16]!=='' ){j.spare=N(v[16]);j.spareEntered=true;}
  else if(j.spare==null){j.spare=0;j.spareEntered=false;}
  return j}catch(e){return null}}).filter(Boolean).sort((a,b)=>a.date<b.date?1:-1);
-if(view=='det'&&cur?.id){const local=J(cur.id);if(local){const ix=n.findIndex(x=>x.id==cur.id);if(ix>=0)n[ix]=local;else n.push(local)}}const s=JSON.stringify(n);if(s!==last){last=s;jobs=n;if(view!='new'&&view!='det'&&!document.activeElement?.matches('input,textarea,select'))render()}}
+const s=JSON.stringify(n);if(s!==last){last=s;jobs=n;if(view!='new'&&!document.activeElement?.matches('input,textarea,select'))render()}}
 async function saveSet(){try{await api(`${SH}${SID}/values/SETTINGS!A1?valueInputOption=RAW`,{method:'PUT',headers:JH,body:JSON.stringify({values:[[JSON.stringify(set)]]})})}catch(e){alert(e.message)}}
 async function fold(){if(FID)return FID;const q=encodeURIComponent("name='GOWIN PHOTOS' and mimeType='application/vnd.google-apps.folder' and trashed=false"),f=(await(await api(`${DR}?q=${q}&fields=files(id)`)).json()).files;
 FID=f.length?f[0].id:(await(await api(DR,{method:'POST',headers:JH,body:JSON.stringify({name:'GOWIN PHOTOS',mimeType:'application/vnd.google-apps.folder'})})).json()).id;localStorage.gm_fid=FID;return FID}
@@ -438,8 +417,7 @@ async function loadPics(id){pics[id]=[];try{const f=(await(await api(pq(id))).js
 async function del(id){if(!confirm('Delete job?'))return;const j=J(id);try{const m=await(await api(`${SH}${SID}?fields=sheets.properties`)).json(),sid=m.sheets.find(s=>s.properties.title=='SERVICE').properties.sheetId;
 await api(`${SH}${SID}:batchUpdate`,{method:'POST',headers:JH,body:JSON.stringify({requests:[{deleteDimension:{range:{sheetId:sid,dimension:'ROWS',startIndex:j._row-1,endIndex:j._row}}}]})});
 for(const x of(await(await api(pq(id))).json()).files||[])await api(`${DR}/${x.id}`,{method:'DELETE'})}catch(e){alert(e.message)}go('list');loadAll()}
-function addAcc(id){const n=$('#an').value.trim(),p=N($('#ap').value),days=N($('#aw')?.value);if(!n)return alert('Item name enter pannunga');const j=J(id);billSnap(j);j.acc=[...(j.acc||[]),{n,p,days}];put(j)}
-function setAccWarranty(id,i,days){const j=J(id);if(!j)return;j.acc=j.acc||[];if(j.acc[i])j.acc[i].days=N(days);put(j)}
+function addAcc(id){const n=$('#an').value.trim(),p=N($('#ap').value);if(!n)return alert('Item name enter pannunga');const j=J(id);billSnap(j);j.acc=[...(j.acc||[]),{n,p}];put(j)}
 function delAcc(id,i){const j=J(id);billSnap(j);j.acc=j.acc.filter((_,k)=>k!=i);put(j)}
 async function boot(){if(!SID){const q=encodeURIComponent("name='GOWIN SERVICE REPORT 2026' and mimeType='application/vnd.google-apps.spreadsheet' and trashed=false"),f=(await(await api(`${DR}?q=${q}&fields=files(id)`)).json()).files;
 if(f.length)SID=f[0].id;else{SID=(await(await api(SH.slice(0,-1),{method:'POST',headers:JH,body:JSON.stringify({properties:{title:'GOWIN SERVICE REPORT 2026'},sheets:[{properties:{title:'SERVICE'}},{properties:{title:'SETTINGS'}}]})})).json()).spreadsheetId;
